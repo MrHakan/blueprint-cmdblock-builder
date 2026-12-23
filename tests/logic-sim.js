@@ -115,6 +115,8 @@ export function meaning(graph, w) {
 export function tidy(log) { const out = []; let run = []; const flush = () => { out.push(...run.sort()); run = []; }; for (const l of log) { if (run.length && run[0].replace(/^.*?: /, '') !== l.replace(/^.*?: /, '')) flush(); run.push(l); } flush(); return out; }
 
 // ------------------------------------------------------------------------------------------ random graphs
+/** The same graph, started from chat instead of from a command block. */
+export const fromChat = (g) => ({ ...g, nodes: g.nodes.map((n) => (n.type === 'setup' ? { ...n, type: 'chat_command', data: { command: 'scoreboard players set #started v 1' } } : n)) });
 /** A graph with nested choices, loops, targets, variables and branches that meet again. */
 export function randomGraph(seed, { size = 14, targets = true } = {}) {
   const r = rng(seed), pick = (a) => a[Math.floor(r() * a.length)], nodes = [], links = []; let id = 0, left = size, texts = 0;

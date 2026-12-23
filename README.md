@@ -56,6 +56,20 @@ Modifiers go in front of a command:
 
 `@s` at the start of a command becomes `@p`, because a command block is nobody. Inside `/execute` it is left alone.
 
+## Logic in the graph
+
+These rules hold whatever the commands on the cards do to the world:
+
+- **If** asks its question once and writes the answer down. Either Yes runs or No runs, never both, even if a command in Yes changes the answer. **After** follows in both cases. If both branches lead to the same card, that card runs once.
+- **Execute as** picks its targets once. Every command in Do goes to the same ones, so a random mob stays the same mob.
+- Inside Execute as, an If gets its own answer for each target.
+- **Only if the command before it worked** looks at the command card right before it on the same line. Inside Execute as it looks at that same target (1.13 and up; before that, at whether it worked for anyone).
+- **Repeat** and **Set variable** are settled while the script is written. A variable set in Yes does not exist in No. Use a score for anything that changes while the game runs.
+
+A card that never runs, or that the chosen version cannot do properly, says so on the card. If works from 1.9, inside Execute as from 1.13. Execute as works from 1.8.
+
+To keep these promises the script uses scoreboard objectives called `bp_if1`, `bp_ok1` and so on, and tags called `bp_as1` and `bp_at1`. The objectives are created for you, and the tags are removed again.
+
 ## Run it yourself
 
 There is nothing to install or build. You need [Node.js](https://nodejs.org) 20.11 or newer.
@@ -88,9 +102,12 @@ This downloads the reports for every release and rebuilds `data/`. The new versi
 node tools/ingame/gametest.mjs 26.4.1        # builds, buttons, structures, data packs, spawn eggs
 node tools/ingame/verdicts.mjs 26.4.1        # does our checker agree with the game's?
 node tools/ingame/servertest.mjs 1.7.2       # the same builds in an ordinary server
+node tools/ingame/towers.mjs 1.12.2          # one-commands of many sizes on cluttered ground
+node tools/ingame/logictest.mjs 1.20.4       # random graphs: does the game do what the cards say?
+node tools/ingame/picktest.mjs 1.8.9         # does Execute as keep its targets?
 ```
 
-`gametest` and `verdicts` use the test server that ships with 1.21.5 and newer. `servertest` covers older versions; from 1.7.10 on you have to agree to the [Minecraft EULA](https://aka.ms/MinecraftEULA) by adding `--accept-eula`. Each version needs the Java it was made for on your `PATH`, or in `JAVA`.
+`gametest` and `verdicts` use the test server that ships with 1.21.5 and newer. The others run an ordinary server, and work for older versions too. From 1.7.10 on you have to agree to the [Minecraft EULA](https://aka.ms/MinecraftEULA) by adding `--accept-eula`. Each version needs the Java it was made for on your `PATH`, or in `JAVA`.
 
 ## Credits
 

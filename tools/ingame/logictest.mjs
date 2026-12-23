@@ -2,7 +2,8 @@
 //
 //   node tools/ingame/logictest.mjs --accept-eula 1.20.4 [--from 1] [more versions…]
 //
-// Every graph is run twice: as a one-command, and as an exported data pack (1.13+).
+// Every graph is run twice: as a one-command, and as an exported data pack (1.13+). A third of them
+// start from chat instead of from a command block (1.13+).
 import fs from 'node:fs';
 import path from 'node:path';
 import { loadGame } from '../../core/index.js';
@@ -12,7 +13,7 @@ import { quote } from '../../core/snbt.js';
 import { parseScript } from '../../core/script.js';
 import { oneCommand } from '../../core/onecommand.js';
 import { functionFiles } from '../../core/files.js';
-import { randomGraph, world, meaning, tidy } from '../../tests/logic-sim.js';
+import { randomGraph, fromChat, world, meaning, tidy } from '../../tests/logic-sim.js';
 import { Server } from './server.mjs';
 
 const args = process.argv.slice(2), eula = args.includes('--accept-eula'), first = Number(args[args.indexOf('--from') + 1]) || 1;
@@ -37,7 +38,7 @@ async function run(id) {
   if (!eula) { console.log(`skip ${id}: add --accept-eula if you agree to the Minecraft EULA`); return 0; }
   const list = [];
   for (let k = 0; list.length < COUNT * (v.brigadier ? 2 : 1); k++) {
-    const seed = first + k, build = (p) => { const graph = rename(randomGraph(seed, { size: 12 + (seed % 16), targets: v.brigadier }), p); return { p, seed, graph, r: compile(graph, v, G, T) }; };
+    const seed = first + k, build = (p) => { const graph = rename(((g) => (v.brigadier && seed % 3 === 0 ? fromChat(g) : g))(randomGraph(seed, { size: 12 + (seed % 16), targets: v.brigadier })), p); return { p, seed, graph, r: compile(graph, v, G, T) }; };
     const g = build(`q${k}x`);
     if (g.r.issues.some((i) => !i.soft && !/Connect|only one branch|Nothing leads|Not connected/.test(i.message)) || !/say/.test(g.r.script)) continue;
     list.push(g);

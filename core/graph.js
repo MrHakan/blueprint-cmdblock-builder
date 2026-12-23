@@ -24,12 +24,18 @@ export const NODES = {
     fields: [f('command', 'Command', 'command', ''), f('blockType', 'Block', 'select', 'Repeating', { options: ['Impulse', 'Chain', 'Repeating'] }), f('conditional', 'Conditional', 'bool', false), f('needsRedstone', 'Needs redstone', 'bool', false)] },
 
   // --- flow
-  if_condition: { title: 'If', group: 'flow', about: 'Runs one branch or the other. The check is made again for every command in it.', in: [['Exec', EXEC], ['Condition', TEXT]], out: [['True', EXEC], ['False', EXEC], ['After', EXEC]],
-    fields: [f('conditionType', 'Check', 'select', 'if entity', { options: [['if entity', 'An entity exists'], ['if block', 'A block matches'], ['if score', 'A score matches'], ['if data', 'NBT exists'], ['if predicate', 'A predicate passes'], ['unless entity', 'No entity exists'], ['unless block', 'A block differs'], ['unless score', 'A score differs']] }), f('condition', 'Details', 'text', '@a[distance=..5]', { hint: 'As written after "execute if …"' })] },
-  execute: { title: 'Execute as', group: 'flow', about: 'Runs commands as someone else, somewhere else.', in: [['Exec', EXEC], ['As', SEL], ['At', SEL], ['Run', TEXT]], out: [['Do', EXEC], ['Exec', EXEC], ['Command', TEXT]],
+  if_condition: { title: 'If', group: 'flow', about: 'Asks once, then runs Yes or No, never both. Then goes on with After.', in: [['Exec', EXEC], ['Condition', TEXT]], out: [['True', EXEC], ['False', EXEC], ['After', EXEC]],
+    fields: [f('conditionType', 'Check', 'select', 'if score', { options: [['if score', 'A score'], ['if entity', 'Someone or something is there'], ['if block', 'A block'], ['if data', 'NBT data (1.13+)'], ['if predicate', 'A predicate (1.15+)']] }),
+      f('who', 'Whose', 'target', '@p', { show: (d) => / score/.test(d.conditionType) && !d.condition }), f('objective', 'Objective', 'text', 'points', { show: (d) => / score/.test(d.conditionType) && !d.condition }),
+      f('compare', 'Is', 'select', 'min', { options: [['min', 'at least'], ['max', 'at most'], ['is', 'exactly'], ['between', 'between'], ['>', 'more than the score of'], ['<', 'less than the score of'], ['=', 'the same as the score of']], show: (d) => / score/.test(d.conditionType) && !d.condition }),
+      f('amount', 'Value', 'text', '5', { show: (d) => / score/.test(d.conditionType) && !d.condition, hint: '5, or 1 to 9' }),
+      f('entity', 'Who', 'target', '@a[distance=..5]', { show: (d) => / entity/.test(d.conditionType) && !d.condition }),
+      f('position', 'Where', 'text', '~ ~-1 ~', { show: (d) => / block/.test(d.conditionType) && !d.condition }), f('block', 'Is', 'registry', 'minecraft:stone', { reg: 'block', show: (d) => / block/.test(d.conditionType) && !d.condition }),
+      f('condition', 'As written', 'text', '', { hint: 'after "execute if …"', show: (d) => !!d.condition || /data|predicate|items/.test(d.conditionType) })] },
+  execute: { title: 'Execute as', group: 'flow', about: 'Picks its targets once, then runs every command in Do as each of them.', in: [['Exec', EXEC], ['As', SEL], ['At', SEL], ['Run', TEXT]], out: [['Do', EXEC], ['Exec', EXEC], ['Command', TEXT]],
     fields: [f('as', 'As', 'target', '@a'), f('at', 'At', 'target', '@s'), f('positioned', 'Positioned', 'text', '', { hint: '~ ~1 ~' }), f('rotated', 'Rotated', 'text', '', { since: '1.13' })] },
   loop: { title: 'Repeat', group: 'flow', about: 'Writes its body out several times. $(i) counts 1, 2, 3…', in: [['Exec', EXEC], ['Count', NUM]], out: [['Loop Body', EXEC], ['Completed', EXEC]], fields: [f('iterations', 'Times', 'number', 5, { min: 1, max: 200 }), f('variable', 'Counter name', 'text', 'i')] },
-  sequence: { title: 'Sequence', group: 'flow', about: 'Follows each line in turn.', in: [['Exec', EXEC]], out: [['Then 0', EXEC], ['Then 1', EXEC], ['Then 2', EXEC], ['Then 3', EXEC]], fields: [] },
+  sequence: { title: 'Sequence', group: 'flow', about: 'Follows Then 0 to its end, then Then 1, and so on.', in: [['Exec', EXEC]], out: [['Then 0', EXEC], ['Then 1', EXEC], ['Then 2', EXEC], ['Then 3', EXEC]], fields: [] },
   variable_set: { title: 'Set variable', group: 'flow', about: 'Remembers a value while the script is written. Use it as $(name) in any field.', in: [['Exec', EXEC], ['Value', TEXT]], out: [['Exec', EXEC]], fields: [f('name', 'Name', 'text', 'myVar'), f('value', 'Value', 'text', '')] },
   note: { title: 'Note', group: 'flow', about: 'A comment in the script.', in: [['Exec', EXEC]], out: [['Exec', EXEC]], fields: [f('text', 'Text', 'area', 'What this part does')] },
 
@@ -249,6 +255,18 @@ export function compile(graph, v, game, tables) {
     return hit;
   }
 
+  /** The If card's fields as the text /execute if wants. */
+  function question(n, kind, d) {
+    if (kind === 'entity') return d.entity;
+    if (kind === 'block') return `${d.position} ${d.block}`;
+    if (kind !== 'score') return '';
+    const x = String(d.amount).trim(), numbers = x.match(/-?\d+/g) || [];
+    if ('<>='.includes(d.compare)) { const [holder, objective = d.objective] = x.split(/\s+/); if (/^-?\d*$/.test(x)) say(n, 'Fill in whose score to compare with, for example #best points'); return `${d.who} ${d.objective} ${d.compare} ${holder} ${objective}`; }
+    if (d.compare === 'between') { if (numbers.length < 2) say(n, 'Between needs two numbers, such as 1 to 9'); const [a, b] = numbers.map(Number).sort((p, q) => p - q); return `${d.who} ${d.objective} matches ${a}..${b}`; }
+    if (!/^-?\d+$/.test(x)) say(n, 'Scores are whole numbers');
+    return `${d.who} ${d.objective} matches ${{ min: `${x}..`, max: `..${x}` }[d.compare] ?? x}`;
+  }
+
   /** A variable means one thing after a branch only if both ways agree on it. */
   function settle(a, b) { const out = {}; for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) out[k] = k in a && k in b && a[k] === b[k] ? a[k] : OPEN; return out; }
 
@@ -276,7 +294,7 @@ export function compile(graph, v, game, tables) {
           break;
         }
         case 'if_condition': {
-          const what = String(input('Condition') ?? d.condition).trim(), [word, kind] = d.conditionType.split(' ');
+          const [word, kind] = d.conditionType.split(' '), what = String(input('Condition') || d.condition || question(n, kind, d)).trim();
           if (!what) say(n, 'Say what to check for');
           const [y, z] = [from(id, 'True'), from(id, 'False')];
           rest = meet(n);
@@ -393,7 +411,7 @@ export function graphFromScript(text) {
 /** Accept graphs saved by the first Blueprint editor as well as current ones. */
 export function readGraph(json) {
   if (!json || !Array.isArray(json.nodes)) throw new Error('This file does not contain a graph.');
-  const links = json.links || (json.connections || []).map((c) => ({ from: c.fromNodeId, out: c.fromPinName, to: c.toNodeId, in: c.toPinName }));
+  const links = json.links ? [...json.links] : (json.connections || []).map((c) => ({ from: c.fromNodeId, out: c.fromPinName, to: c.toNodeId, in: c.toPinName }));
   const nodes = json.nodes.filter((n) => NODES[n.type]).map((n) => {
     const data = Object.fromEntries(Object.entries(n.data || {}).filter(([k]) => !k.startsWith('_input_')));
     if (!json.version || json.version < 2) {
@@ -404,9 +422,16 @@ export function readGraph(json) {
       if (['give'].includes(n.type)) data.target ??= '@p';
       if (n.type === 'position') for (const a of ['x', 'y', 'z']) data[a] = String(data[a] ?? '0').replace(/^[~^]/, '') || '0';
       if (n.type === 'execute') { data.as ??= ''; data.at ??= ''; }
+      if (n.type === 'if_condition') { data.conditionType ??= 'if entity'; data.condition ??= '@s'; }
     }
     return { id: Number(n.id), type: n.type, x: Number(n.x) || 0, y: Number(n.y) || 0, data };
   });
   const ids = new Map(nodes.map((n) => [n.id, n]));
+  // "unless" is the same question with Yes and No swapped, and the card only offers "if"
+  for (const n of nodes) {
+    if (n.type !== 'if_condition' || !/^unless /.test(n.data.conditionType || '')) continue;
+    n.data.conditionType = n.data.conditionType.replace('unless', 'if');
+    links.forEach((l, i) => { if (Number(l.from) === n.id && (l.out === 'True' || l.out === 'False')) links[i] = { ...l, out: l.out === 'True' ? 'False' : 'True' }; });
+  }
   return { version: 2, nodes, links: links.filter((l) => ids.has(l.from) && ids.has(l.to) && pinType(ids.get(l.from).type, 'out', l.out) && pinType(ids.get(l.to).type, 'in', l.in)) };
 }

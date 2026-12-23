@@ -2,6 +2,8 @@
 import { h, clear, icon, toast } from './dom.js';
 import { NODES, GROUPS, defaults, canLink, pinType, compile } from '../core/graph.js';
 
+/** Pins keep the names old files use; people see these. */
+const PINS = { Command: 'as text', Output: 'as text', Exec: 'Then', True: 'Yes', False: 'No', 'Loop Body': 'Each time', Completed: 'Afterwards', 'Then 0': 'First', 'Then 1': 'Second', 'Then 2': 'Third', 'Then 3': 'Fourth' };
 const NS = 'http://www.w3.org/2000/svg';
 const s = (tag, props, ...kids) => { const el = document.createElementNS(NS, tag); for (const [k, v] of Object.entries(props)) el.setAttribute(k, v); el.append(...kids); return el; };
 
@@ -69,18 +71,19 @@ export class GraphView {
   card(n) {
     const def = NODES[n.type], el = h('article', { class: `card g-${def.group} c-${n.type}`, 'data-id': String(n.id), style: { left: `${n.x}px`, top: `${n.y}px` } });
     const linked = (pin) => this.graph.links.some((l) => l.to === n.id && l.in === pin);
-    const pin = (dir, name, type) => h('span', { class: `pin ${dir} p-${type}`, 'data-dir': dir, 'data-pin': name, 'data-type': type, title: name });
+    const pin = (dir, name, type) => h('span', { class: `pin ${dir} p-${type}`, 'data-dir': dir, 'data-pin': name, 'data-type': type, title: PINS[name] || name });
     const execIn = def.in.find(([, t]) => t === 'exec'), outs = def.out, first = outs[0]?.[1] === 'exec' && outs.filter(([, t]) => t === 'exec').length === 1 ? outs[0] : null;
     el.append(h('header', {}, execIn && pin('in', execIn[0], 'exec'), h('h3', {}, def.title), h('span', { class: 'flag', hidden: true }, '!'), first && pin('out', first[0], 'exec')));
     const body = h('div', { class: 'cbody' }), done = new Set();
-    const PAIR = { Target: 'target', Message: 'message', Text: 'text', Item: 'item', Count: n.type === 'loop' ? 'iterations' : 'count', Position: 'position', NBT: 'nbt', From: 'from', To: 'to', Command: 'command', Condition: 'condition', As: 'as', At: 'at', Vehicle: 'vehicle', Value: 'value' };
+    const PAIR = { Target: 'target', Message: 'message', Text: 'text', Item: 'item', Count: n.type === 'loop' ? 'iterations' : 'count', Position: 'position', NBT: 'nbt', From: 'from', To: 'to', Command: 'command', Condition: n.data.condition ? 'condition' : { entity: 'entity', block: 'position' }[String(n.data.conditionType || 'if score').split(' ')[1]] || 'who', As: 'as', At: 'at', Vehicle: 'vehicle', Value: 'value' };
     for (const f of def.fields) {
+      if (f.show && !f.show({ ...defaults(n.type), ...n.data })) continue;
       const inn = def.in.find(([name, t]) => t !== 'exec' && PAIR[name] === f.name);
       if (inn) done.add(inn[0]);
       body.append(this.field(n, f, inn && pin('in', inn[0], inn[1]), inn && linked(inn[0])));
     }
     for (const [name, type] of def.in) if (type !== 'exec' && !done.has(name)) body.append(h('div', { class: 'f only' }, pin('in', name, type), h('span', { class: 'fl' }, name)));
-    for (const o of outs) if (o !== first) body.append(h('div', { class: 'f outrow' }, h('span', { class: 'fl' }, o[0] === 'Command' || o[0] === 'Output' ? 'as text' : o[0] === 'Exec' ? 'Then' : o[0]), pin('out', o[0], o[1])));
+    for (const o of outs) if (o !== first) body.append(h('div', { class: 'f outrow' }, h('span', { class: 'fl' }, PINS[o[0]] || o[0]), pin('out', o[0], o[1])));
     el.append(body);
     if (this.sel.has(n.id)) el.classList.add('sel');
     this.cards.get(n.id)?.remove(); this.cards.set(n.id, el); this.layer.append(el);
@@ -94,7 +97,7 @@ export class GraphView {
     const late = f.since && v && !v.since(f.since);
     let ctl;
     if (f.type === 'bool') return h('label', { class: 'f bool' }, pin, h('input', { type: 'checkbox', checked: !!val, onchange: (e) => set(e.target.checked) }), h('span', { class: 'fl' }, f.label, late && h('small', {}, ` ${f.since}+`)));
-    if (f.type === 'select') { const list = f.options.map((o) => (Array.isArray(o) ? o : [o, o || 'Any'])); if (val && !list.some(([k]) => k === val)) list.push([val, String(val).replace(/_/g, ' ')]); ctl = h('select', { id, onchange: (e) => set(e.target.value) }, list.map(([k, name]) => h('option', { value: k, selected: k === val }, name))); } else if (f.type === 'number') ctl = h('input', { id, type: 'number', value: String(val), min: f.min, max: f.max, step: f.step, oninput: (e) => { if (e.target.value !== '') set(Number(e.target.value)); } });
+    if (f.type === 'select') { const list = f.options.map((o) => (Array.isArray(o) ? o : [o, o || 'Any'])); if (val && !list.some(([k]) => k === val)) list.push([val, String(val).replace(/_/g, ' ')]); ctl = h('select', { id, onchange: (e) => { set(e.target.value); if (NODES[n.type].fields.some((x) => x.show)) this.rebuild(); } }, list.map(([k, name]) => h('option', { value: k, selected: k === val }, name))); } else if (f.type === 'number') ctl = h('input', { id, type: 'number', value: String(val), min: f.min, max: f.max, step: f.step, oninput: (e) => { if (e.target.value !== '') set(Number(e.target.value)); } });
     else if (f.type === 'command' || f.type === 'area') { ctl = h('textarea', { id, rows: f.type === 'area' ? '2' : '3', spellcheck: 'false', value: String(val), oninput: (e) => { set(e.target.value); if (f.type === 'command') this.suggestIn(e.target); }, onkeydown: (e) => this.suggest.key(e), onblur: () => setTimeout(() => this.suggest.hide(), 120) }); } else {
       ctl = h('input', { id, type: 'text', spellcheck: 'false', placeholder: f.hint, value: String(val), oninput: (e) => { set(e.target.value); if (f.type === 'registry') { this.registry(e.target, f); pic?.replaceWith((pic = icon(f.reg, e.target.value))); } if (f.type === 'target') this.targets(e.target); }, onfocus: (e) => { if (f.type === 'registry') { e.target.select(); this.registry(e.target, f, true); } }, onkeydown: (e) => this.suggest.key(e), onblur: () => setTimeout(() => this.suggest.hide(), 120) });
     }
@@ -111,13 +114,13 @@ export class GraphView {
   suggestIn(el) { const text = el.value.slice(0, el.selectionStart), r = this.game.commands.complete(text, this.v); if (!r || !(r.to > r.from || /[ [=,:]$/.test(text))) return this.suggest.hide(); this.suggest.show(r.items, this.boxOf(el), (it) => this.put(el, text.slice(0, r.from) + it.label + el.value.slice(text.length))); }
 
   paintIssues() {
-    const by = new Map(); for (const i of this.result.issues) by.set(i.node, [...(by.get(i.node) || []), i.message]);
+    const by = new Map(), soft = new Map(); for (const i of this.result.issues) { const m = i.soft ? soft : by; m.set(i.node, [...(m.get(i.node) || []), i.message]); }
     // problems in the written commands belong to the card that wrote them
     for (const [id, el] of this.cards) {
       const list = [...(by.get(id) || [])], node = this.node(id);
       if (node) for (const [line, from] of this.result.lines) if (from === id) { const text = this.result.script.split('\n')[line]; if (!text || /^#|^\[sign\]/.test(text)) continue; const bad = this.game.commands.check(text.replace(/^(\[[^\]]*\])+\s*/, ''), this.v).problems.find((p) => p.severity === 'error'); if (bad && !list.length) list.push(bad.message); }
       const flag = el.querySelector('.flag'); flag.hidden = !list.length; flag.title = list.join('\n'); el.classList.toggle('bad', list.length > 0);
-      let note = el.querySelector('.why'); if (list.length) { if (!note) el.append((note = h('p', { class: 'why' }))); note.textContent = list[0]; } else note?.remove();
+      let note = el.querySelector('.why'); const hint = soft.get(id)?.[0]; if (list.length || hint) { if (!note) el.append((note = h('p', { class: 'why' }))); note.textContent = list[0] || hint; note.classList.toggle('soft', !list.length); } else note?.remove();
     }
   }
   focusLine(line) { const id = this.result?.lines.get(line); if (id === undefined) return; this.sel = new Set([id]); this.marks(); const n = this.node(id), r = this.board.getBoundingClientRect(); this.pan = [r.width / 2 - (n.x + 120) * this.zoom, r.height / 2 - (n.y + 60) * this.zoom]; this.move(); }

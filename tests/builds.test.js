@@ -110,7 +110,7 @@ test('data packs use the right folders and format', () => {
   assert.deepEqual(JSON.parse(pack('26.4.1').files['pack.mcmeta']).pack.min_format, [129, 0]);
   assert.ok(pack('1.12.2').files['data/functions/my_build/load.mcfunction']);
   const tick = pack('26.4.1').files['data/my_build/function/tick.mcfunction'];
-  assert.match(tick, /execute store success score #ok bp\.flag run say one\nexecute if score #ok bp\.flag matches 1\.\. run say two/);
+  assert.match(tick, /scoreboard players set #ok(\d) bp_flag 0\nexecute store success score #ok\1 bp_flag run say one\nexecute if score #ok\1 bp_flag matches 1 run say two/);
   for (const [name, text] of Object.entries(pack('26.4.1').files)) if (name.endsWith('.mcfunction')) for (const l of text.split('\n')) if (l && !l.startsWith('#')) assert.ok(game.commands.check(l, V('26.4.1')).ok, l);
   assert.equal(new TextDecoder().decode(packZip({ 'a.txt': 'hi' }).slice(0, 2)), 'PK');
 });

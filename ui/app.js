@@ -4,7 +4,7 @@ import { loadGame } from '../core/index.js';
 import { loadFile } from '../core/data.js';
 import { loadConversion, convertScript, canConvert } from '../core/convert.js';
 import { parseScript, checkScript, namesIn } from '../core/script.js';
-import { graphFromScript, readGraph } from '../core/graph.js';
+import { compile, graphFromScript, readGraph } from '../core/graph.js';
 import { importOneCommand } from '../core/importer.js';
 import { pack, unpack } from '../core/share.js';
 import { Suggest } from './suggest.js';
@@ -71,18 +71,24 @@ function paint() {
   problems(); status();
 }
 const paintSoon = debounce(paint, 60);
-/** Try the script in all 96 releases. Lines repeat between versions, so this stays quick. */
+/** Try the build in all 96 releases. Lines repeat between versions, so this stays quick.
+ *  A graph is written anew for each version, so it is judged by what it becomes there. */
 let compat = null, weighing = 0;
 const weigh = debounce(async () => {
-  const mine = ++weighing, doc = parseScript(project.script), names = namesIn(project.script);
-  if (!doc.sections.length) { ruler.paint(null); compat = null; return problems(); }
-  const out = []; let since = performance.now();
+  const mine = ++weighing, drawn = project.drawn && project.graph, own = parseScript(project.script), ownNames = namesIn(project.script);
+  if (!own.sections.length) { ruler.paint(null); compat = null; return problems(); }
+  const out = [], cards = []; let since = performance.now();
   for (const x of timeline.all()) {
+    const made = drawn ? compile(drawn, x, game, tables) : null;
+    const [doc, names] = made ? [parseScript(made.script), namesIn(made.script)] : [own, ownNames];
     const bad = checkScript(doc, game, x, { colours: false, names }).filter((p) => p.severity === 'error');
-    out.push({ problems: bad.length, first: bad[0]?.message });
+    out.push({ problems: bad.length, first: bad[0]?.message }); cards.push(made ? made.issues.filter((i) => !i.soft) : []);
     // a long script takes a moment the first time; let typing through in between
     if (performance.now() - since > 14) { await new Promise((r) => setTimeout(r)); if (mine !== weighing) return; since = performance.now(); }
   }
+  // what a card complains about in every version is about the graph, not about a version
+  const key = (i) => `${i.node} ${i.message}`, always = cards.slice(1).reduce((left, list) => { const has = new Set(list.map(key)); return left.filter((k) => has.has(k)); }, cards[0].map(key));
+  cards.forEach((list, i) => { const real = list.filter((x) => !always.includes(key(x))); out[i].problems += real.length; out[i].first ??= real[0]?.message; });
   compat = out; ruler.paint(compat); problems();
 }, 160);
 function changed() { save(); paintSoon(); weigh(); }

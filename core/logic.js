@@ -25,8 +25,9 @@ export function picksOne(sel) {
 }
 /** Will this selector find the same ones again after some commands have run? */
 const steady = (sel) => !sel || !sel.startsWith('@') || sel === '@a' || sel === '@s';
-const onlyPlayers = (sel) => 'par'.includes(sel[1]) || /type=(minecraft:)?player\b/i.test(sel);
-const noPlayers = (sel) => 'en'.includes(sel[1]) && /type=(?!!)(?!(minecraft:)?player\b)/i.test(sel) ;
+// @r with a type could pick any entity before 1.13
+const onlyPlayers = (sel) => 'pa'.includes(sel[1]) || (sel[1] === 'r' && !/type=/.test(sel)) || /type=(minecraft:)?player\b/i.test(sel);
+const noPlayers = (sel) => 'enr'.includes(sel[1]) && /type=(?!!)(?!(minecraft:)?player\b)/i.test(sel) ;
 
 /**
  * @param say(node, message, soft?) reports a problem on a card

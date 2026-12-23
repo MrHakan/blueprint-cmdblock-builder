@@ -1,10 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { game, V } from './helpers.js';
-import { compile } from '../core/graph.js';
+import { compile, readGraph } from '../core/graph.js';
 import { loadConversion } from '../core/convert.js';
 import { parseScript, checkScript } from '../core/script.js';
-import { world, simulate, meaning, tidy, randomGraph } from './logic-sim.js';
+import { world, simulate, meaning, tidy, randomGraph, fromChat } from './logic-sim.js';
 
 const tables = await loadConversion();
 const L = (from, out, to) => ({ from, out, to, in: 'Exec' });
@@ -81,17 +81,17 @@ test('before 1.13, If is built from test and conditional blocks', () => {
 });
 
 for (const [name, haltedStores] of [['and stores nothing when a command is stopped early', false], ['and stores 0 when a command is stopped early', true]]) {
-  test(`3000 random graphs do exactly what their cards say, ${name}`, () => {
+  test(`6000 random graphs do exactly what their cards say, ${name}`, () => {
     let busy = 0;
-    for (let seed = 1; seed <= 3000; seed++) {
-      const g = randomGraph(seed, { size: 10 + (seed % 20) }), r = compile(g, V('26.4.1'), game, tables);
+    for (let seed = 1; seed <= 6000; seed++) {
+      const plain = randomGraph(seed, { size: 10 + (seed % 20) }), g = seed % 3 ? plain : fromChat(plain), r = compile(g, V('26.4.1'), game, tables);
       if (r.issues.some((i) => !i.soft && !/Connect|Not connected|only one branch|Nothing leads/.test(i.message))) assert.fail(`${seed}: ${JSON.stringify(r.issues)}`);
       const prepare = (w) => { ['#a', '#b', '#c'].forEach((n, i) => w.scores.set(`${n}|v`, (seed >> i) % 4)); w.ents.forEach((e, i) => w.scores.set(`${e.name}|v`, (seed + i) % 4)); return w; };
       const want = tidy(meaning(g, prepare(world(seed)))), got = tidy(simulate(r.script, prepare(world(seed)), { haltedStores }));
       if (want.length > 4) busy++;
       assert.deepEqual(got, want, `seed ${seed}\n${r.script}`);
     }
-    assert.ok(busy > 900, `only ${busy} graphs had something to say`);
+    assert.ok(busy > 1500, `only ${busy} graphs had something to say`);
   });
 }
 test('random graphs are valid commands from 1.9 on, or say why not', () => {
@@ -99,4 +99,34 @@ test('random graphs are valid commands from 1.9 on, or say why not', () => {
     const r = compile(randomGraph(seed, { targets: V(id).brigadier }), V(id), game, tables), bad = checkScript(parseScript(r.script), game, V(id)).filter((p) => p.severity === 'error');
     if (bad.length && !r.issues.some((i) => !i.soft)) assert.fail(`${id} seed ${seed}: ${bad[0].message}\n${r.script}`);
   }
+});
+
+test('the fields of the If card ask what they say', () => {
+  const ask = (data) => { const r = build([N(1, 'setup'), N(2, 'if_condition', data), N(3, 'say', { message: 'x' })], [L(1, 'Exec', 2), L(2, 'True', 3)]); return [r.script.split('\n')[1].replace(/^execute | run say x$/g, ''), r.issues.map((i) => i.message)]; };
+  assert.deepEqual(ask({}), ['if score @p points matches 5..', []]);
+  assert.deepEqual(ask({ compare: 'max', amount: '3', who: '#a' }), ['if score #a points matches ..3', []]);
+  assert.deepEqual(ask({ compare: 'is', amount: '-2' }), ['if score @p points matches -2', []]);
+  assert.deepEqual(ask({ compare: 'between', amount: '9 to 1' }), ['if score @p points matches 1..9', []]);
+  assert.deepEqual(ask({ compare: '>', amount: '#best record' }), ['if score @p points > #best record', []]);
+  assert.deepEqual(ask({ conditionType: 'if block', block: 'minecraft:gold_block' }), ['if block ~ ~-1 ~ minecraft:gold_block', []]);
+  assert.deepEqual(ask({ conditionType: 'if entity', condition: '@e[type=pig]' }), ['if entity @e[type=pig]', []]);
+  assert.match(ask({ amount: 'five' })[1][0], /whole numbers/);
+  assert.match(ask({ compare: 'between', amount: '4' })[1][0], /two numbers/);
+});
+
+test('before 1.13, Execute as keeps its targets with tags, and in 1.8 with scores', () => {
+  const g = { nodes: [N(1, 'setup'), N(2, 'execute', { as: '@r[type=armor_stand]', at: '@s' }), N(3, 'say', { message: 'a' }), N(4, 'say', { message: 'b' })], links: [L(1, 'Exec', 2), L(2, 'Do', 3), L(3, 'Exec', 4)] };
+  const text = (id) => { const r = compile(g, V(id), game, tables); assert.deepEqual(r.issues, [], id); assert.deepEqual(checkScript(parseScript(r.script), game, V(id)).filter((p) => p.severity === 'error').map((p) => p.message), [], id); return r.script; };
+  assert.match(text('1.12.2'), /scoreboard players tag @r\[type=armor_stand\] add bp_as1\nexecute @e\[tag=bp_as1\] ~ ~ ~ say a\nexecute @e\[tag=bp_as1\] ~ ~ ~ say b\nscoreboard players tag @e\[tag=bp_as1\] remove bp_as1/);
+  assert.match(text('1.8.9'), /scoreboard players set @r\[type=ArmorStand\] bp_as1 1\nexecute @e\[score_bp_as1_min=1\] ~ ~ ~ say a/);
+});
+
+test('saving and opening a graph does not change what it asks', () => {
+  for (const data of [{}, { conditionType: 'if entity' }, { conditionType: 'if entity', entity: '@e[type=pig]' }, { conditionType: 'unless score', condition: '@p a matches 1' }, { conditionType: 'if block' }]) {
+    const g = { version: 2, nodes: [N(1, 'setup'), N(2, 'if_condition', data), N(3, 'say', { message: 'x' })], links: [L(1, 'Exec', 2), L(2, 'True', 3)] };
+    assert.equal(compile(readGraph(JSON.parse(JSON.stringify(g))), V('26.4.1'), game, tables).script, compile(g, V('26.4.1'), game, tables).script);
+  }
+  const old = readGraph({ version: 2, nodes: [N(1, 'setup'), N(2, 'if_condition', { conditionType: 'unless score', condition: '#you v matches 1' }), N(3, 'say', { message: 'not one' }), N(4, 'say', { message: 'one' })], links: [L(1, 'Exec', 2), L(2, 'True', 3), L(2, 'False', 4)] });
+  assert.equal(old.nodes[1].data.conditionType, 'if score');
+  for (const [n, says] of [[1, '@: one'], [2, '@: not one']]) assert.deepEqual(play(compile(old, V('26.4.1'), game, tables), score(n)), [says]);
 });

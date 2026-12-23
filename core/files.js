@@ -20,7 +20,7 @@ const slug = (s) => s.toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+
 /** Functions instead of command blocks: files for a data pack (1.13+) or a 1.12 world folder. */
 export function functionFiles(doc, v, { name = 'build' } = {}) {
   const ns = slug(name), notes = [], load = [], tick = [], extra = {};
-  let manual = 0, usesFlag = false;
+  let manual = 0, usesFlag = false, turn = 1;
   for (const s of doc.sections) {
     if (!s.items.length) continue;
     const lines = [`# ${s.title || { chat: 'In chat', setup: 'Setup', controller: 'Controller', manual: 'Manual' }[s.kind]}`];
@@ -28,9 +28,11 @@ export function functionFiles(doc, v, { name = 'build' } = {}) {
       const next = s.items[k + 1];
       let cmd = item.command;
       if (v.brigadier) {
-        // a conditional block runs only if the one before it worked
-        if (item.conditional && k) cmd = `execute if score #ok bp.flag matches 1.. run ${cmd}`;
-        if (next?.conditional) { usesFlag = true; cmd = `execute store success score #ok bp.flag run ${cmd}`; }
+        // A conditional block runs only if the one before it worked. Two scores take turns: one says how the
+        // command before went, the other starts at 0 and is only raised if this one runs and works.
+        const need = item.conditional && k ? `if score #ok${turn} bp_flag matches 1` : '';
+        const inner = /^execute /.test(cmd) ? cmd.slice(8) : `run ${cmd}`;
+        if (next?.conditional) { usesFlag = true; turn = 3 - turn; lines.push(`scoreboard players set #ok${turn} bp_flag 0`); cmd = `execute ${need ? `${need} ` : ''}store success score #ok${turn} bp_flag ${inner}`; } else if (need) cmd = `execute ${need} ${inner}`;
       } else if (item.conditional) notes.push(`Line ${item.line + 1}: functions cannot be conditional before 1.13, so this command always runs.`);
       lines.push(cmd);
     });
@@ -38,7 +40,7 @@ export function functionFiles(doc, v, { name = 'build' } = {}) {
     else if (s.kind === 'manual') extra[`manual_${++manual}`] = lines;
     else load.push(...lines, '');
   }
-  if (usesFlag) load.unshift('scoreboard objectives add bp.flag dummy');
+  if (usesFlag) load.unshift('scoreboard objectives add bp_flag dummy');
   if (doc.sections.some((s) => s.items.some((i) => /[~^]/.test(i.command.replace(/execute .*\b(at|positioned)\b.*/, ''))))) notes.push('Functions run at the world spawn, so ~ positions count from there and not from a command block.');
   if (doc.sections.some((s) => s.signs.length || s.items.some((i) => i.trigger || i.wool))) notes.push('Signs, buttons and wool are not part of a function. Run the manual functions yourself.');
 

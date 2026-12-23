@@ -215,6 +215,7 @@ body[data-view='codex'] .drawing, body[data-view='codex'] .output, body[data-vie
 .cbody .pin { position: absolute; top: 5px; } .cbody .pin.in { left: -17px; } .cbody .pin.out { right: -17px; } .card header .pin.in { margin-left: -17px; } .card header .pin.out { margin-right: -17px; }
 .wiring .pin:not(.can) { opacity: 0.25; } .wiring .pin.can { transform: scale(1.35); }
 .card .why { padding: 4px 10px 6px; color: var(--pencil); font-size: 13px; line-height: 1.25; border-top: 1px solid var(--edge); }
+.card .why.soft { color: var(--soft); }
 .box { position: absolute; border: 1px dashed var(--mark); background: color-mix(in srgb, var(--mark) 12%, transparent); }
 .gtools { position: absolute; left: 12px; top: 10px; display: flex; gap: 4px; } .gtools button { padding: 5px 10px; }
 .gempty, .gbanner { position: absolute; display: flex; gap: 10px; align-items: center; } .gempty { inset: 0; flex-direction: column; justify-content: center; color: var(--soft); pointer-events: none; } .gempty button { pointer-events: auto; }
