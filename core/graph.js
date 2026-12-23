@@ -2,6 +2,7 @@
 // chosen version, so the same graph works for 1.8 and for the latest release.
 import { stringify } from './snbt.js';
 import { parseScript } from './script.js';
+import { writePlan } from './logic.js';
 
 const EXEC = 'exec', TEXT = 'string', SEL = 'selector', POS = 'position', NUM = 'number', NBT = 'nbt', ITEM = 'item', PART = 'component';
 export const GROUPS = {
@@ -133,15 +134,25 @@ const CODES = { white: '§f', gray: '§7', red: '§c', gold: '§6', yellow: '§e
  */
 export function compile(graph, v, game, tables) {
   const nodes = new Map(graph.nodes.map((n) => [n.id, { ...n, data: { ...defaults(n.type), ...n.data } }]));
-  const issues = [], out = [], lines = new Map(), h = helpers(v, game, tables);
-  const say = (node, message) => { if (!issues.some((i) => i.node === node.id && i.message === message)) issues.push({ node: node.id, message }); };
+  const issues = [], out = [], lines = new Map(), used = new Set(), h = helpers(v, game, tables);
+  let depth = 0, shift = 0;
+  // `soft` problems are worth knowing, but the build still does what the cards say
+  const say = (node, message, soft = false) => { if (!issues.some((i) => i.node === node.id && i.message === message)) issues.push({ node: node.id, message, soft }); };
+  const push = (text, n) => { lines.set(out.length, n?.id); out.push(text); };
   const from = (id, pin) => graph.links.filter((l) => l.from === id && l.out === pin).map((l) => nodes.get(l.to)).filter(Boolean);
   const into = (id, pin) => graph.links.find((l) => l.to === id && l.in === pin);
-  const fill = (s, vars) => (typeof s === 'string' ? s.replace(/\$\(([\w]+)\)/g, (m, k) => (k in vars ? vars[k] : m)) : s);
-  let depth = 0;
+  const own = (n) => n.type === 'chat_command' || n.type === 'command_block';
+  const blocks = new Map([...nodes.values()].filter((n) => n.type === 'command_block').map((n) => [n.id, n.data]));
+  const lookUp = (n, name, vars) => {
+    if (!(name in vars)) { say(n, `Nothing has set a variable called ${name} before this`); return null; }
+    if (typeof vars[name] === 'symbol') { say(n, `${name} was set in only one branch, or differently in each. Variables are settled while the script is written; use a Score for things that change while the game runs`); return null; }
+    return vars[name];
+  };
+  const fill = (s, vars, n) => (typeof s === 'string' ? s.replace(/\$\((\w+)\)/g, (m, k) => lookUp(n, k, vars) ?? m) : s);
 
-  const dataOf = (n, vars) => Object.fromEntries(Object.entries(n.data).map(([k, x]) => [k, fill(x, vars)]));
+  const dataOf = (n, vars) => Object.fromEntries(Object.entries(n.data).map(([k, x]) => [k, fill(x, vars, n)]));
   function value(n, pin, vars) {                        // what comes out of an output pin
+    used.add(n.id);
     if (++depth > 60) { say(n, 'These values feed into each other in a circle'); depth--; return ''; }
     const d = dataOf(n, vars), link = (p) => { const l = into(n.id, p); return l && nodes.get(l.from) ? value(nodes.get(l.from), l.out, vars) : undefined; };
     let r;
@@ -151,7 +162,7 @@ export function compile(graph, v, game, tables) {
       case 'text': r = d.color || d.bold || d.italic || d.click ? { text: d.value, color: d.color, bold: d.bold, italic: d.italic, click: d.click } : d.value; break;
       case 'number': r = String(d.value); break;
       case 'nbt': r = d.data; break;
-      case 'variable_get': if (!(d.name in vars)) say(n, `Nothing has set a variable called ${d.name}`); r = vars[d.name] ?? ''; break;
+      case 'variable_get': r = lookUp(n, d.name, vars) ?? ''; break;
       case 'data_component': r = [...(link('Component') || []), `${bare(d.component_id)}=${d.value}`]; if (v.items !== 'components') say(n, 'Item components need 1.20.5 or newer'); break;
       case 'item_stack': r = { id: d.item, count: d.count, name: d.name, color: d.color, lore: d.lore ? d.lore.split('|').map((s) => s.trim()) : [], enchantments: String(d.enchantments || '').split(',').map((s) => s.trim().split(/[\s:=]+/)).filter(([e]) => e).map(([e, l]) => [e, parseInt(l, 10) || 1]), unbreakable: d.unbreakable, parts: link('Components') }; break;
       default: r = pin === 'Command' || pin === 'Output' ? command(n, vars) : '';
@@ -204,98 +215,155 @@ export function compile(graph, v, game, tables) {
     const link = (pin) => { const l = into(n.id, pin); return l && nodes.get(l.from) ? value(nodes.get(l.from), l.out, vars) : undefined; };
     if (n.type === 'custom') return d.command;
     if (n.type === 'command_block' || n.type === 'chat_command') { const c = link('Command'); return c === undefined ? d.command : typeof c === 'object' ? h.text(c) : c; }
-    if (n.type === 'execute') { const run = link('Run'); return run ? prefix(executeParts(n, vars), run) : ''; }
+    if (n.type === 'execute') {                         // its text, for use on another card
+      const one = link('Run'); if (!one) { say(n, 'Connect a command to Run, so there is something to pass on'); return ''; }
+      const w = writePlan([{ k: 'as', node: n, as: link('As') ?? target(n, d.as), at: link('At') ?? target(n, d.at), positioned: d.positioned, rotated: v.brigadier ? d.rotated : '', body: [{ k: 'cmd', node: n, text: String(one) }] }], v, { kind: 'blocks', say });
+      return w.lines[0]?.text || '';
+    }
     if (!def.run) return '';
     for (const x of def.fields) if (x.since && !v.since(x.since) && d[x.name] && d[x.name] !== x.default) say(n, `${x.label} needs ${x.since} or newer`);
     return def.run(v, (pin, fb) => { const got = link(pin); return got !== undefined && got !== '' ? got : fb ? (/target|vehicle/.test(fb) ? target(n, d[fb]) : d[fb]) : undefined; }, h, d);
   }
-  function executeParts(n, vars) {
-    const d = dataOf(n, vars), link = (pin) => { const l = into(n.id, pin); return l && nodes.get(l.from) ? value(nodes.get(l.from), l.out, vars) : undefined; };
-    if (!v.since('1.8')) say(n, 'Execute needs 1.8 or newer');
-    const as = link('As') ?? target(n, d.as), at = link('At') ?? target(n, d.at), p = [];
-    if (!v.brigadier) return { old: `${as || at || '@p'} ${d.positioned || '~ ~ ~'}` };
-    if (as) p.push('as', as); if (at) p.push('at', at);
-    if (d.positioned) p.push('positioned', d.positioned); if (d.rotated) p.push('rotated', d.rotated);
-    return p.join(' ');
+
+  // ---------------------------------------------------------------- the plan: what happens, in which order
+  const OPEN = Symbol('depends on which way it went');
+  const run = new Set();                                // cards that some line of cards leads to
+  const mainPin = (n) => ({ if_condition: 'After', loop: 'Completed', sequence: null })[n.type] ?? (n.type === 'sequence' ? null : 'Exec');
+  let steps = 0;
+
+  /** The cards that follow a card no matter what, up to the end of the line. */
+  function straight(n) {
+    const out = [], seen = new Set();
+    while (n && !seen.has(n.id)) { seen.add(n.id); out.push(n); const pin = mainPin(n), to = pin ? from(n.id, pin) : []; n = to.length === 1 ? to[0] : !to.length && n.type === 'if_condition' ? meet(n) : null; }
+    return out;
   }
-  function prefix(p, cmd) {
-    if (p.old) return `execute ${p.old} ${cmd}`;
-    if (!p) return cmd;
-    return /^\/?execute /.test(cmd) ? `execute ${p} ${cmd.replace(/^\/?execute /, '')}` : `execute ${p} run ${cmd.replace(/^\//, '')}`;
+  /** Where both branches of an If run into the same card. It comes after the choice then, instead of being written twice. */
+  const meets = new Map();
+  function meet(n) {
+    if (meets.has(n.id)) return meets.get(n.id);
+    meets.set(n.id, null);                              // stops circles
+    const y = from(n.id, 'True'), z = from(n.id, 'False');
+    let hit = null;
+    if (y.length === 1 && z.length === 1) { const other = new Set(straight(z[0])); hit = straight(y[0]).find((c) => other.has(c)) || null; }
+    meets.set(n.id, hit);
+    return hit;
   }
 
-  let section = null;                                   // { first: modifiers for the first command }
-  const push = (text, n) => { lines.set(out.length, n?.id); out.push(text); };
-  function open(n) {
-    const d = dataOf(n, {}), kind = { setup: 'Setup', controller: 'Controller', manual: 'Manual' }[n.type];
-    if (out.length) push('');
-    push(`# ${kind}${d.title ? ` ${d.title}` : ''}`, n);
-    if (d.sign) push(`[sign] ${d.sign}`, n);
-    section = { kind: n.type, first: d.trigger ? `[${d.trigger}]` : '' };
-  }
-  function emit(n, cmd, wraps, mods = '') {
-    if (!cmd) return;
-    let c = String(cmd).trim();
-    for (const w of [...wraps].reverse()) c = prefix(w, c);
-    const m = `${mods}${section.first || ''}`; section.first = '';
-    push(`${m}${m ? ' ' : ''}${c.replace(/\n/g, ' ')}`, n);
-  }
-  let steps = 0;
-  function follow(n, vars, wraps, trail) {
-    while (n) {
-      if (++steps > 5000) { say(n, 'This graph never ends, or is far too big'); return vars; }
-      if (trail.has(n.id)) { say(n, 'This line runs in a circle. Use Every tick or Repeat instead'); return vars; }
-      trail = new Set(trail).add(n.id);
-      const def = NODES[n.type], d = dataOf(n, vars);
-      const branch = (pin, x, w) => { for (const t of from(n.id, pin)) vars = follow(t, x, w, trail) ?? vars; };
-      let next = 'Exec';
+  /** A variable means one thing after a branch only if both ways agree on it. */
+  function settle(a, b) { const out = {}; for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) out[k] = k in a && k in b && a[k] === b[k] ? a[k] : OPEN; return out; }
+
+  /** Follow a line of cards. @returns {[plan, vars]} */
+  function follow(n, vars, trail, stop) {
+    const plan = [];
+    while (n && n !== stop) {
+      if (++steps > 6000) { say(n, 'This graph never ends, or is far too big'); return [plan, vars]; }
+      if (trail.has(n.id)) { say(n, 'This line runs in a circle. Use Every tick or Repeat instead'); return [plan, vars]; }
+      trail = new Set(trail).add(n.id); run.add(n.id);
+      const d = dataOf(n, vars), id = n.id;
+      const input = (pin) => { const l = into(id, pin); return l && nodes.get(l.from) ? value(nodes.get(l.from), l.out, vars) : undefined; };
+      const each = (pin) => { for (const t of from(id, pin)) { const [p, x] = follow(t, vars, trail); plan.push(...p); vars = x; } };
+      let rest = null;                                  // where the branches meet again
       switch (n.type) {
-        case 'sequence': def.out.forEach(([pin]) => branch(pin, vars, wraps)); return vars;
+        case 'sequence': for (const [pin] of NODES.sequence.out) each(pin); return [plan, vars];
         case 'loop': {
-          const l = into(n.id, 'Count'), times = Math.min(200, Math.max(0, parseInt(l && nodes.get(l.from) ? value(nodes.get(l.from), l.out, vars) : d.iterations, 10) || 0));
-          for (let i = 1; i <= times; i++) for (const t of from(n.id, 'Loop Body')) follow(t, { ...vars, [d.variable || 'i']: String(i) }, wraps, trail);
-          next = 'Completed'; break;
+          const asked = input('Count') ?? d.iterations, times = Number.parseInt(asked, 10);
+          if (!(times >= 0)) say(n, `"${asked}" is not a number of times`);
+          if (times > 200) say(n, 'Repeat goes up to 200 times');
+          if (times === 0) say(n, 'This repeats 0 times, so the cards in it never run', true);
+          const name = d.variable || 'i', outer = vars[name], had = name in vars;
+          for (let i = 1; i <= Math.min(200, times || 0); i++) { vars = { ...vars, [name]: String(i) }; each('Loop Body'); }
+          vars = { ...vars }; if (had) vars[name] = outer; else delete vars[name];
+          break;
         }
         case 'if_condition': {
-          if (!v.brigadier) say(n, 'If needs 1.13 or newer, where /execute if was added');
-          const l = into(n.id, 'Condition'), what = l && nodes.get(l.from) ? value(nodes.get(l.from), l.out, vars) : d.condition;
-          const [word, kind] = d.conditionType.split(' '), no = word === 'if' ? 'unless' : 'if';
-          branch('True', vars, [...wraps, `${word} ${kind} ${what}`]); branch('False', vars, [...wraps, `${no} ${kind} ${what}`]);
-          next = 'After'; break;
+          const what = String(input('Condition') ?? d.condition).trim(), [word, kind] = d.conditionType.split(' ');
+          if (!what) say(n, 'Say what to check for');
+          const [y, z] = [from(id, 'True'), from(id, 'False')];
+          rest = meet(n);
+          const side = (list) => { let x = vars; const p = []; for (const t of list) { const [q, w] = follow(t, x, trail, rest); p.push(...q); x = w; } return [p, x]; };
+          const [yes, vy] = side(y), [no, vn] = side(z);
+          plan.push({ k: 'if', node: n, word, kind, what: kind === 'entity' || kind === 'score' ? what.replace(/^@[a-z]\[[^\]]*\]|^@[a-z]/, (m) => target(n, m)) : what, yes, no });
+          vars = settle(vy, vn);
+          if (rest && !from(id, 'After').length) { n = rest; continue; }
+          if (rest) { const [p, x] = follow(rest, vars, trail); plan.push(...p); vars = x; }
+          break;
         }
         case 'execute': {
-          const parts = executeParts(n, vars), own = command(n, vars);
-          if (own) emit(n, own, wraps);
-          branch('Do', vars, [...wraps, parts]); break;
+          if (!v.since('1.8')) say(n, 'Execute needs 1.8 or newer');
+          const who = { as: input('As') ?? target(n, d.as), at: input('At') ?? target(n, d.at), positioned: d.positioned, rotated: v.brigadier ? d.rotated : '' };
+          const body = [], single = input('Run'); let after = vars;
+          if (single) body.push({ k: 'cmd', node: n, text: typeof single === 'object' ? h.text(single) : single });
+          for (const t of from(id, 'Do')) { const [p, x] = follow(t, after, trail); body.push(...p); after = x; }
+          if (!body.length) say(n, 'Connect a command to Do');
+          plan.push({ k: 'as', node: n, ...who, body }); vars = settle(vars, after); break;
         }
-        case 'variable_set': { const l = into(n.id, 'Value'); vars = { ...vars, [d.name]: String(l && nodes.get(l.from) ? value(nodes.get(l.from), l.out, vars) : d.value) }; break; }
-        case 'note': push(`# ${String(d.text).replace(/\n/g, ' ')}`, n); break;
-        case 'command_block': {
-          const t = section.fresh ? d.blockType : d.blockType === 'Chain' || section.kind !== 'block' ? d.blockType : 'Chain';
-          const mode = `${t[0]}${d.conditional ? 'C' : 'U'}${d.needsRedstone ? 'N' : 'A'}`; section.fresh = false;
-          emit(n, command(n, vars), wraps, mode === 'CUA' && !section.first && section.started ? '' : `[${mode}]`); section.started = true; break;
+        case 'variable_set': { const got = input('Value') ?? d.value; vars = { ...vars, [d.name]: typeof got === 'object' && got ? h.text(got) : String(got) }; break; }
+        case 'note': plan.push({ k: 'note', node: n, text: String(d.text).replace(/\s*\n\s*/g, ' ') }); break;
+        case 'chat_command': case 'command_block': {
+          const text = command(n, vars);
+          if (n.type === 'chat_command' && kindNow !== 'chat') say(n, 'In chat runs once while building, so it cannot be part of this line. Use Any command');
+          if (text) plan.push({ k: 'cmd', node: n, text, ...(n.type === 'command_block' ? { conditional: d.conditional, block: d } : {}) });
+          break;
         }
-        case 'chat_command': { const c = command(n, vars); if (c) emit(n, c, wraps); break; }
-        default: emit(n, command(n, vars), wraps, d.conditional && v.chains ? '[CCA]' : ''); section.started = true; section.fresh = false; if (d.conditional && !v.chains) say(n, 'Conditional commands need 1.9 or newer');
+        default: { const text = String(command(n, vars) || '').trim(); if (text) plan.push({ k: 'cmd', node: n, text, conditional: d.conditional }); else say(n, 'This card has no command yet'); }
       }
-      const after = from(n.id, next);
-      for (const extra of after.slice(1)) vars = follow(extra, vars, wraps, trail) ?? vars;
+      const pin = mainPin(n), after = pin ? from(id, pin) : [];
+      if (after.length > 1) { each(pin); return [plan, vars]; }
       n = after[0];
     }
-    return vars;
+    return [plan, vars];
   }
 
+  // ---------------------------------------------------------------- the script
   const starts = [...nodes.values()].filter((n) => NODES[n.type].group === 'event' && !graph.links.some((l) => l.to === n.id && l.in === 'Exec' && nodes.has(l.from))).sort((a, b) => a.y - b.y || a.x - b.x);
+  const needs = new Set(), sections = [];
+  let kindNow = '';
   for (const n of starts) {
-    if (n.type === 'chat_command') { if (out.length) push(''); push('# In chat', n); section = { kind: 'chat' }; follow(n, {}, [], new Set()); } else if (n.type === 'command_block') { if (out.length) push(''); push('# Command block', n); section = { kind: 'block', fresh: true }; follow(n, {}, [], new Set()); } else { open(n); const at = out.length; for (const t of from(n.id, 'Exec')) follow(t, {}, [], new Set([n.id])); if (out.length === at) say(n, 'Connect a command to this'); }
+    kindNow = { chat_command: 'chat', command_block: 'block' }[n.type] || n.type;
+    const single = own(n), d = dataOf(n, {}), plan = [];
+    run.add(n.id);
+    let vars = {};
+    if (single) plan.push(...follow(n, vars, new Set())[0]); else for (const t of from(n.id, 'Exec')) { const [p, x] = follow(t, vars, new Set([n.id])); plan.push(...p); vars = x; }
+    if (!plan.length && !single) say(n, 'Connect a command to this');
+    sections.push({ n, d, kind: kindNow, plan });
   }
-  const reached = new Set(lines.values());
+  for (const { n, d, kind, plan } of sections) {
+    const w = writePlan(plan.map((s) => (s.block ? { ...s, mods: '' } : s)), v, { kind: kind === 'chat' ? 'chat' : 'blocks', say: (node, m, soft) => say(node, m, soft) });
+    w.needs.forEach((x) => needs.add(x));
+    if (!w.lines.some((l) => !l.note)) continue;
+    const lines_ = w.lines, heading = { chat: '# In chat', block: '# Command block', setup: '# Setup', controller: '# Controller', manual: '# Manual' }[kind];
+    push(''); push(`${heading}${d.title && kind !== 'block' && kind !== 'chat' ? ` ${d.title}` : ''}`, n);
+    if (d.sign && kind !== 'chat') push(`[sign] ${d.sign}`, n);
+    let first = true;
+    for (const l of lines_) {
+      if (l.note) { push(`# ${headingLike(l.text) ? `: ${l.text}` : l.text}`, l.node); continue; }
+      let mods = l.mods;
+      const b = l.node.type === 'command_block' && blocks.get(l.node.id);
+      if (b) {                                          // this card says exactly what its block is
+        const type = !first && kind === 'block' && l.node !== n ? 'Chain' : b.blockType, mode = `${type[0]}${mods === '[CCA]' ? 'C' : 'U'}${b.needsRedstone ? 'N' : 'A'}`;
+        mods = !first && mode === 'CUA' ? '' : `[${mode}]`;
+      }
+      const trigger = first && d.trigger && !own(n) ? `[${d.trigger}]` : '';
+      push(`${mods}${trigger}${mods || trigger ? ' ' : ''}${l.text.replace(/\s*\n\s*/g, ' ')}`, l.node); first = false;
+    }
+  }
+  while (out[0] === '') { out.shift(); shift++; }
+  const script = [];
+  if (needs.size) script.push('# In chat', ...[...needs].sort().map((x) => `scoreboard objectives add ${x} dummy`), '');
+  const at = new Map(); lines.forEach((id, i) => at.set(i - shift + script.length, id));
+
+  const led = new Set(run);                             // cards a line leads to, even one that repeats 0 times
+  for (const id of led) for (const l of graph.links) if (l.from === id) led.add(l.to);
   for (const n of nodes.values()) {
-    if (reached.has(n.id) || NODES[n.type].group === 'data') continue;
-    if (!graph.links.some((l) => l.from === n.id || l.to === n.id)) say(n, 'Not connected, so it does nothing');
+    if (run.has(n.id) || used.has(n.id)) continue;
+    const linked = graph.links.some((l) => (l.from === n.id && nodes.has(l.to)) || (l.to === n.id && nodes.has(l.from)));
+    if (NODES[n.type].group === 'data') continue;
+    if (!led.has(n.id)) say(n, linked ? 'Nothing leads to this card, so it never runs' : 'Not connected, so it does nothing');
   }
-  return { script: out.length ? `${out.join('\n')}\n` : '', issues, lines };
+  return { script: out.length ? `${[...script, ...out].join('\n')}\n` : '', issues, lines: at };
 }
+/** A note must not be mistaken for a section heading. */
+const headingLike = (t) => /^(in chat|setup|controller|command blocks?|manual)\b/i.test(t.trim());
 
 // ---------------------------------------------------------------------------------------------- import
 /** Lay a script out as nodes: one column of cards per section, commands left to right. */

@@ -19,7 +19,7 @@ export function jarFor(id) {
 }
 
 export class Server {
-  constructor(id, { java = 'java', eula = false, flat = 'FLAT' } = {}) {
+  constructor(id, { java = 'java', eula = false, flat = 'FLAT', before } = {}) {
     this.id = id; this.log = [];
     const cwd = path.resolve(WORK, id);
     fs.rmSync(cwd, { recursive: true, force: true });
@@ -27,6 +27,7 @@ export class Server {
     fs.writeFileSync(path.join(cwd, 'server.properties'), `level-type=${flat}\nonline-mode=false\nenable-command-block=true\nspawn-protection=0\nspawn-monsters=false\nspawn-animals=false\nspawn-npcs=false\ngenerate-structures=false\nview-distance=4\nmax-tick-time=-1\nserver-port=${25600 + Math.floor(Math.random() * 300)}\nallow-nether=false\n`);
     // Only written when the person running this passed --accept-eula. See https://aka.ms/MinecraftEULA
     if (eula) fs.writeFileSync(path.join(cwd, 'eula.txt'), 'eula=true\n');
+    before?.(cwd);                                     // for example, to put a data pack in place
     this.proc = spawn(java, ['-Xmx1500M', '-Djava.awt.headless=true', '-jar', jarFor(id), 'nogui'], { cwd });
     const take = (d) => { for (const l of d.toString().split('\n')) if (l.trim()) this.log.push(l); };
     this.proc.stdout.on('data', take); this.proc.stderr.on('data', take);
@@ -60,7 +61,7 @@ export class Server {
       await sleep(100);
       const file = find(path.resolve(WORK, this.id));
       if (!file) continue;
-      try { const b = zlib.gunzipSync(fs.readFileSync(file)), at = (n) => b.readInt32BE(b.indexOf(n) + n.length); return { x: at('SpawnX'), y: at('SpawnY'), z: at('SpawnZ') }; } catch { /* still being written */ }
+      try { const b = zlib.gunzipSync(fs.readFileSync(file)); if (b.indexOf('SpawnX') < 0) return { x: 0, y: 0, z: 0 }; const at = (n) => b.readInt32BE(b.indexOf(n) + n.length); return { x: at('SpawnX'), y: at('SpawnY'), z: at('SpawnZ') }; } catch { /* still being written */ }
     }
     throw new Error('no level.dat');
   }
