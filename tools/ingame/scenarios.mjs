@@ -1,7 +1,7 @@
 // The builds every version has to get right, and how to tell from inside the game that it did.
 import { parseScript } from '../../core/script.js';
 import { oneCommand } from '../../core/onecommand.js';
-import { layout, blockSpec } from '../../core/layout.js';
+import { layout, blockSpec, signNbt } from '../../core/layout.js';
 
 const script = (t, v) => `say ${t}:chat-first
 
@@ -62,6 +62,8 @@ export function judge(log, tag, v, { chat = true } = {}) {
 export function blockChecks(sc, v, origin, prefix) {
   return sc.plan.blocks.filter((b) => b.id !== 'wool' && !b.trigger).map((b, i) => {
     const s = blockSpec(b, v), pos = `${origin.x + b.x} ${origin.y + b.y} ${origin.z + b.z}`;
+    // before 1.20.3 the game rewrote "text" to {"text":"text"} when it stored a sign
+    if (b.id === 'sign' && v.text === 'json' && !v.since('1.20.3')) s.nbt = signNbt([0, 1, 2, 3].map((i) => JSON.stringify({ text: b.text[i] || '' })), v);
     const st = Object.entries({ ...(/command_block$/.test(b.id) ? { facing: b.facing, conditional: String(!!b.conditional) } : {}), ...s.states }).map(([k, x]) => `${k}=${x}`).join(',');
     return { n: i, command: `execute if block ${pos} ${s.id}[${st}]${s.nbt?.replace(/,auto:1}$/, ',auto:1b}') || ''} run say ${prefix} ${i} ok`, what: `${s.id} at ${b.x},${b.y},${b.z}` };
   });

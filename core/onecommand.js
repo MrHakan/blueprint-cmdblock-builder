@@ -21,10 +21,10 @@ export function oneCommand(doc, v, opt = {}) {
 
   // Fill each part as far as it goes. Everything that starts running is at the end of the list, so
   // nothing fires before the last part is in the world.
-  const groups = [[]];
+  const groups = [[]], perPart = opt.perPart || v.perPart;
   for (const s of steps) {
     const g = groups.at(-1);
-    if (g.length && wrap([...g, s], v, opt).length > (opt.limit || LIMIT)) groups.push([s]); else g.push(s);
+    if (g.length && (g.length >= perPart || wrap([...g, s], v, opt).length > (opt.limit || LIMIT))) groups.push([s]); else g.push(s);
   }
   for (const g of groups) {
     const text = wrap(g, v, opt);
@@ -80,18 +80,22 @@ const falling = (block, v) => `${carried(block, v)},Time:1`;
 export function wrap(commands, v, opt = {}) {
   const all = [...commands, ...cleanup(v)], fb = v.fallingBlock;
   const cart = (c) => `id:${v.commandCart},Command:${quote(c, v)}`;
-  // A dying armor stand keeps the rail above the redstone until both have settled. Riders sat only
-  // 0.7 blocks up before 1.20.2, and without it the rail would land inside the redstone block.
-  const stand = `id:${v.since('1.11') ? 'armor_stand' : 'ArmorStand'},Health:0f`;
   let text;
   if (v.stack === 'passengers') {
     const list = all.map((c) => `{${cart(c)}}`).join(',');
+    // Riders sat only 0.7 blocks up before 1.20.2, so the rail would land inside the redstone block. A
+    // falling block between them lifts it. That one is almost out of time: it vanishes in mid-air a
+    // moment later, and the rail drops onto the redstone that has landed by then. (A dying armor stand
+    // is the usual spacer, but it steps aside onto any solid block nearby and takes the build with it.)
     text = v.since('1.20.2')
       ? `summon ${fb} ~ ~1 ~ {${falling(POWER, v)},Passengers:[{id:${fb},${falling(RAIL, v)}},${list}]}`
-      : `summon ${fb} ~ ~1 ~ {${falling(POWER, v)},Passengers:[{${stand},Passengers:[{id:${fb},${falling(RAIL, v)},Passengers:[${list}]}]}]}`;
+      : `summon ${fb} ~ ~2 ~ {${falling(POWER, v)},Passengers:[{id:${fb},Time:598,DropItem:0,Passengers:[{id:${fb},${falling(RAIL, v)},Passengers:[${list}]}]}]}`;
   } else {
-    // Riding is written from the top of the stack down, so the first command sits deepest.
-    let stack = `{id:${fb},${falling(RAIL, v)},Riding:{${stand},Riding:{id:${fb},${falling(POWER, v)}}}}`;
+    // Riding is written from the top of the stack down, so the first command sits deepest. In the tick
+    // the rail lands, the lowest minecart is busy getting off it while the rest already run, so that
+    // place goes to one without a command. The armor stand is a spacer that is gone after a second; here
+    // it falls straight down.
+    let stack = `{id:${v.commandCart},Riding:{id:${fb},${falling(RAIL, v)},Riding:{id:ArmorStand,Health:0f,Riding:{id:${fb},${falling(POWER, v)}}}}}`;
     for (const c of all.slice(0, -1)) stack = `{${cart(c)},Riding:${stack}}`;
     text = `summon ${v.commandCart} ~ ~1 ~ {Command:${quote(all.at(-1), v)},Riding:${stack}}`;
   }

@@ -9,7 +9,7 @@ import { loadGame } from '../../core/index.js';
 import { quote } from '../../core/snbt.js';
 import { blockSpec, setblock } from '../../core/layout.js';
 import { stepList } from '../../core/files.js';
-import { Server, sleep } from './server.mjs';
+import { Server } from './server.mjs';
 import { scenarios, judge, blockChecks } from './scenarios.mjs';
 
 const args = process.argv.slice(2), eula = args.includes('--accept-eula'), ids = args.filter((a) => !a.startsWith('--'));
@@ -26,18 +26,19 @@ async function run(id) {
     const P = await s.spawnPoint(), list = scenarios(v).filter((x) => v.oneCommand || !x.opt.limit);
     list.forEach((sc, i) => { sc.o = { x: P.x + (i % 4) * 34 - 51, y: v.fill ? 100 : 4, z: P.z + Math.floor(i / 4) * 40 - 20 }; });
     if (v.since('1.13.1')) for (const { o } of list) s.send(`forceload add ${o.x - 17} ${o.z - 18} ${o.x + 17} ${o.z + 18}`);
-    if (v.since('1.13.1')) await sleep(1500);
-    if (v.fill) for (const { o } of list) s.send(`fill ${o.x - 16} ${o.y - 1} ${o.z - 17} ${o.x + 16} ${o.y - 1} ${o.z + 17} stone`);
+    await s.settle(v.since('1.13.1') ? 800 : 0);
+    if (v.fill) for (const { o } of list) s.send(`fill ${o.x - 16} ${o.y - 1} ${o.z - 17} ${o.x + 16} ${o.y - 1} ${o.z + 17} glass`);
+    await s.settle(100);
     const rounds = Math.max(1, ...list.map((sc) => sc.occ?.parts.length || 1));
     for (let k = 0; k < rounds; k++) {
       for (const { o, occ, doc, opt } of list) {
         if (!v.oneCommand) { for (const l of stepList(doc, v, opt).lines) s.send(moved(l.command, o)); continue; }
         const part = occ.parts[k]; if (!part) continue;
-        if (k) s.send(`setblock ${o.x} ${o.y - 1} ${o.z} stone`);
+        if (k) s.send(`setblock ${o.x} ${o.y - 1} ${o.z} glass`);
         s.send(v.states ? `setblock ${o.x} ${o.y} ${o.z} command_block{Command:${quote(part.text, v)}}` : `setblock ${o.x} ${o.y} ${o.z} command_block 0 replace {Command:${quote(part.text, v)}}`);
         s.send(`setblock ${o.x} ${o.y - 1} ${o.z} redstone_block`);
       }
-      await sleep(k === rounds - 1 ? 2200 : 1900);
+      await s.settle(k === rounds - 1 ? 2000 : 1700);
     }
     // is every block there, and is the tower gone?
     const from = s.log.length;
@@ -47,14 +48,14 @@ async function run(id) {
       if (v.oneCommand) for (const dy of [0, 1, 2, 3]) s.send(v.brigadier ? `execute if block ${sc.o.x} ${sc.o.y + dy} ${sc.o.z} air run say ${sc.tag}:block clear ${dy}` : `testforblock ${sc.o.x} ${sc.o.y + dy} ${sc.o.z} air`);
       if (v.oneCommand) s.send(v.brigadier ? `execute positioned ${sc.o.x} ${sc.o.y} ${sc.o.z} if entity @e[distance=..16] run say ${sc.tag}:block leftovers` : `testfor @e[x=${sc.o.x},y=${sc.o.y},z=${sc.o.z},r=16]`);
     }
-    await sleep(500);
+    await s.settle();
     const seen = s.log.slice(from);
     for (const sc of list) for (const b of sc.plan.blocks) {
       const at = `${sc.o.x + b.x} ${sc.o.y + b.y} ${sc.o.z + b.z}`;
       if (b.trigger) s.send(v.states ? setblock(b, v, { x: -sc.o.x, y: -sc.o.y, z: -sc.o.z }).replace(/~/g, '').replace('face=floor', 'face=floor,powered=true') : `setblock ${at} ${blockSpec(b, v).id} ${blockSpec(b, v).meta + 8}`);
       if (b.id === 'wool') s.send(`setblock ${at} redstone_block`);
     }
-    await sleep(1200);
+    await s.settle(700); await s.settle();
     for (const sc of list) {
       const { bad } = judge(s.log, sc.tag, v, { chat: v.oneCommand });
       for (const c of sc.checks) if (!seen.some((l) => (v.brigadier ? l.trimEnd().endsWith(`] ${sc.tag}:block ${c.n} ok`) : new RegExp(`found the block at ${c.at.replace(/,/g, ',\\s?')}\\b`, 'i').test(l)))) bad.push(`wrong or missing: ${c.what}`);

@@ -59,6 +59,8 @@ function profile(v, index, indexOf) {
     fill: since('1.8'),
     chains: since('1.9'),                              // repeating + chain blocks, conditional, always active
     stack: since('1.9') ? 'passengers' : since('1.8') ? 'riding' : null,
+    // in 1.8.0 every minecart in a stack sits a little higher, so tall stacks leave the rail (10 worked, 12 did not)
+    perPart: since('1.8') && !since('1.8.1') ? 8 : Infinity,
     method: since('1.9') ? 'chain' : since('1.8') ? 'fill-clock' : since('1.7.2') ? 'relay' : 'manual',
 
     // command syntax

@@ -44,6 +44,13 @@ export class Server {
     }
     return null;
   }
+  /** Wait until the server has worked through everything sent so far, then `ms` of game time on top. */
+  async settle(ms = 0) {
+    const mark = `settled-${(this.marks = (this.marks || 0) + 1)}-`, from = this.log.length;
+    this.send(`say ${mark}`);
+    if (!(await this.until(new RegExp(mark), 30000, from))) throw new Error(`${this.id} stopped answering`);
+    if (ms) await sleep(ms);
+  }
   async ready() { if (!(await this.until(/Done \(/, 180000))) throw new Error(`${this.id} did not start:\n${this.log.slice(-15).join('\n')}`); }
   /** The middle of the chunks a server keeps loaded without any players. */
   async spawnPoint() {
