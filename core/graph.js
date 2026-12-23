@@ -3,6 +3,7 @@
 import { stringify } from './snbt.js';
 import { parseScript } from './script.js';
 import { writePlan } from './logic.js';
+import { commandsFor, KINDS } from './screen.js';
 
 const EXEC = 'exec', TEXT = 'string', SEL = 'selector', POS = 'position', NUM = 'number', NBT = 'nbt', ITEM = 'item', PART = 'component';
 export const GROUPS = {
@@ -43,6 +44,7 @@ export const NODES = {
   custom: { title: 'Any command', group: 'command', about: 'Any command the version has, with completion and checking.', ...io([]), fields: [f('command', 'Command', 'command', 'say Hello'), COND] },
   say: { title: 'Say', group: 'command', ...io([['Message', TEXT]]), fields: [f('message', 'Message', 'text', 'Hello World!'), COND], run: (v, g) => `say ${g('Message', 'message')}` },
   tellraw: { title: 'Message', group: 'command', since: '1.7.2', ...io([['Target', SEL], ['Text', TEXT]]), fields: [TARGET(), f('text', 'Text', 'text', 'Hello!'), COND], run: (v, g, h) => `tellraw ${g('Target', 'target')} ${h.text(g('Text', 'text'))}` },
+  screen: { title: 'On screen', group: 'command', about: 'A title, scoreboard, boss bar, sign, item or book made in the Screen editor. It is written anew for each version.', in: [['Exec', EXEC]], out: [['Exec', EXEC]], fields: [f('kind', 'Kind', 'screen', 'title')] },
   title: { title: 'Title', group: 'command', since: '1.8', ...io([['Target', SEL], ['Text', TEXT]]), fields: [TARGET(), f('slot', 'Where', 'select', 'title', { options: [['title', 'Title'], ['subtitle', 'Subtitle'], ['actionbar', 'Above the hotbar']] }), f('text', 'Text', 'text', 'Hello!'), COND], run: (v, g, h, d) => `title ${g('Target', 'target')} ${d.slot} ${h.text(g('Text', 'text'))}` },
   give: { title: 'Give', group: 'command', ...io([['Target', SEL], ['Item', ITEM], ['Count', NUM]]), fields: [TARGET('@p'), f('item', 'Item', 'registry', 'minecraft:diamond', { reg: 'item' }), f('count', 'Count', 'number', 1, { min: 1 }), COND],
     run: (v, g, h, d) => { const it = g('Item') || { id: d.item }, n = g('Count') || it.count || d.count; return `give ${g('Target', 'target')} ${h.item(it, n)}`; } },
@@ -92,7 +94,7 @@ const ENCH_ID = { protection: 0, fire_protection: 1, feather_falling: 2, blast_p
 const EFFECT_ID = ['', 'speed', 'slowness', 'haste', 'mining_fatigue', 'strength', 'instant_health', 'instant_damage', 'jump_boost', 'nausea', 'regeneration', 'resistance', 'fire_resistance', 'water_breathing', 'invisibility', 'blindness', 'night_vision', 'hunger', 'weakness', 'poison', 'wither', 'health_boost', 'absorption', 'saturation'];
 
 /** Names and formats that differ between versions, for the node writers above. */
-function helpers(v, game, tables) {
+export function helpers(v, game, tables) {
   const camel = Object.fromEntries(Object.entries(tables?.entities || {}).map(([a, b]) => [b, a]));
   const h = {
     entity: (id) => { const b = bare(id); if (v.since('1.16')) return id; const old = v.since('1.13') ? (b === 'zombified_piglin' ? 'zombie_pigman' : b) : ENTITY_13[b] || b; return v.since('1.11') ? old : camel[old] || old; },
@@ -109,22 +111,22 @@ function helpers(v, game, tables) {
     component: (t) => ({ text: t.text, color: t.color || undefined, bold: t.bold || undefined, italic: t.italic || undefined, ...(t.click ? (v.text === 'snbt' ? { click_event: { action: 'run_command', command: t.click } } : { clickEvent: { action: 'run_command', value: t.click } }) : {}) }),
     item: (it, n) => {
       const numeric = v.items === 'numeric' && Object.entries(tables?.numeric || {}).find(([, x]) => x === bare(it.id))?.[0];
-      const id = numeric || it.id, name = it.name && { text: it.name, color: it.color, italic: v.since('1.13') ? false : undefined };
-      const comp = (t) => Object.fromEntries(Object.entries({ text: t.text, color: t.color || undefined, italic: t.italic }).filter(([, x]) => x !== undefined));
+      const id = numeric || it.id, name = it.name && (it.name.rich !== undefined ? it.name : { text: it.name, color: it.color, italic: v.since('1.13') ? false : undefined });
+      const comp = (t) => (t.rich !== undefined ? t.rich : Object.fromEntries(Object.entries({ text: t.text, color: t.color || undefined, italic: t.italic }).filter(([, x]) => x !== undefined)));       // `rich` is a component from the screen editor
       const ench = it.enchantments || [], lore = it.lore || [];
       if (v.items === 'components') {
         const parts = [];
         const t = (c) => (v.text === 'snbt' ? stringify(comp(c), 'snbt', v) : stringify(JSON.stringify(comp(c)), 'snbt', v));
         if (name) parts.push(`custom_name=${t(name)}`);
-        if (lore.length) parts.push(`lore=[${lore.map((l) => t({ text: l })).join(',')}]`);
+        if (lore.length) parts.push(`lore=[${lore.map((l) => t(l.rich !== undefined ? l : { text: l })).join(',')}]`);
         if (ench.length) parts.push(`enchantments={${ench.map(([e, l]) => `${bare(e)}:${l}`).join(',')}}`);
         if (it.unbreakable) parts.push('unbreakable={}');
         parts.push(...(it.parts || []));
         return `${id}${parts.length ? `[${parts.join(',')}]` : ''} ${n}`;
       }
       const tag = {}, raw = (s) => ({ k: 'number', raw: s, v: parseInt(s, 10) });
-      const plain = (t) => (v.brigadier ? JSON.stringify(comp(t)) : `${t.color ? CODES[t.color] || '' : ''}${t.text}`);
-      if (name || lore.length) tag.display = { ...(name ? { Name: plain(name) } : {}), ...(lore.length ? { Lore: lore.map((l) => (v.since('1.14') ? JSON.stringify({ text: l }) : l)) } : {}) };
+      const plain = (t) => (v.brigadier ? JSON.stringify(comp(t)) : t.rich !== undefined ? t.plain : `${t.color ? CODES[t.color] || '' : ''}${t.text}`);
+      if (name || lore.length) tag.display = { ...(name ? { Name: plain(name) } : {}), ...(lore.length ? { Lore: lore.map((l) => (v.since('1.14') ? JSON.stringify(l.rich !== undefined ? l.rich : { text: l }) : l.plain ?? l)) } : {}) };
       if (ench.length) tag[v.brigadier ? 'Enchantments' : 'ench'] = ench.map(([e, l]) => ({ id: v.brigadier ? `minecraft:${bare(e) === 'sweeping_edge' ? 'sweeping' : bare(e)}` : raw(`${ENCH_ID[bare(e) === 'sweeping_edge' ? 'sweeping' : bare(e)] ?? 0}s`), lvl: raw(`${l}s`) }));
       if (it.unbreakable) tag.Unbreakable = raw('1b');
       const nbt = Object.keys(tag).length ? stringify(tag, 'snbt', v) : '';
@@ -317,6 +319,11 @@ export function compile(graph, v, game, tables) {
         }
         case 'variable_set': { const got = input('Value') ?? d.value; vars = { ...vars, [d.name]: typeof got === 'object' && got ? h.text(got) : String(got) }; break; }
         case 'note': plan.push({ k: 'note', node: n, text: String(d.text).replace(/\s*\n\s*/g, ' ') }); break;
+        case 'screen': {
+          const deep = (x) => (typeof x === 'string' ? fill(x, vars, n) : Array.isArray(x) ? x.map(deep) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, y]) => [k, deep(y)])) : x), kind = KINDS[d.kind] ? d.kind : 'title';
+          const made = commandsFor(kind, { ...KINDS[kind].make(), ...deep(d.el || {}) }, v, game, tables); if (made.missing) say(n, made.missing); for (const t of made.notes) say(n, t, true);
+          for (const text of made.commands) plan.push({ k: 'cmd', node: n, text }); break;
+        }
         case 'chat_command': case 'command_block': {
           const text = command(n, vars);
           if (n.type === 'chat_command' && kindNow !== 'chat') say(n, 'In chat runs once while building, so it cannot be part of this line. Use Any command');

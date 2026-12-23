@@ -27,7 +27,8 @@ export class ScriptEditor {
   /** Replace the text. With `keep`, the browser's own undo still reaches the old version. */
   set(text, { keep = false } = {}) {
     if (text === this.area.value) return;
-    if (keep) { this.area.focus(); this.area.select(); if (document.execCommand('insertText', false, text)) return; }
+    // typing goes to whatever has the focus, and a hidden box cannot take it
+    if (keep) { this.area.focus(); if (document.activeElement === this.area) { this.area.select(); if (document.execCommand('insertText', false, text)) return; } }
     this.area.value = text; this.changed(true);
   }
   setVersion(game, v) { this.game = game; this.v = v; this.cache = []; this.render(); }

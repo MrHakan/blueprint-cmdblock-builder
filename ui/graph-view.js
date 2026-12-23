@@ -1,5 +1,7 @@
 // The node editor. Fields live on the cards themselves, so there is no separate inspector to look at.
 import { h, clear, icon, toast } from './dom.js';
+import { KINDS, textOf } from '../core/screen.js';
+import { css } from './font.js';
 import { NODES, GROUPS, defaults, canLink, pinType, compile } from '../core/graph.js';
 
 /** Pins keep the names old files use; people see these. */
@@ -96,6 +98,10 @@ export class GraphView {
     if (off) return h('div', { class: 'f linked' }, pin, h('span', { class: 'fl' }, f.label), h('span', { class: 'from' }, 'connected'));
     const late = f.since && v && !v.since(f.since);
     let ctl;
+    if (f.type === 'screen') {                          // made on the Screen page; the card only shows what it is
+      const K = KINDS[val] || KINDS.title, el = n.data.el || K.make(), first = Object.keys(K.texts).map((k) => (Array.isArray(el[k]) ? el[k] : null)).find((r) => r && textOf(r).trim()) || el.pages?.[0] || [];
+      return h('div', { class: 'f screenf' }, h('b', {}, K.name), h('p', { class: 'peek' }, first.map((r) => h('span', { style: { color: css(r.color || 'white'), fontWeight: r.bold ? '600' : '', fontStyle: r.italic ? 'italic' : '' } }, r.t.replace(/\n+/g, ' / ')))), h('button', { onclick: () => this.onScreen?.(n) }, 'Edit on screen'));
+    }
     if (f.type === 'bool') return h('label', { class: 'f bool' }, pin, h('input', { type: 'checkbox', checked: !!val, onchange: (e) => set(e.target.checked) }), h('span', { class: 'fl' }, f.label, late && h('small', {}, ` ${f.since}+`)));
     if (f.type === 'select') { const list = f.options.map((o) => (Array.isArray(o) ? o : [o, o || 'Any'])); if (val && !list.some(([k]) => k === val)) list.push([val, String(val).replace(/_/g, ' ')]); ctl = h('select', { id, onchange: (e) => { set(e.target.value); if (NODES[n.type].fields.some((x) => x.show)) this.rebuild(); } }, list.map(([k, name]) => h('option', { value: k, selected: k === val }, name))); } else if (f.type === 'number') ctl = h('input', { id, type: 'number', value: String(val), min: f.min, max: f.max, step: f.step, oninput: (e) => { if (e.target.value !== '') set(Number(e.target.value)); } });
     else if (f.type === 'command' || f.type === 'area') { ctl = h('textarea', { id, rows: f.type === 'area' ? '2' : '3', spellcheck: 'false', value: String(val), oninput: (e) => { set(e.target.value); if (f.type === 'command') this.suggestIn(e.target); }, onkeydown: (e) => this.suggest.key(e), onblur: () => setTimeout(() => this.suggest.hide(), 120) }); } else {
