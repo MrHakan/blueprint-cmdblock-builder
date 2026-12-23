@@ -58,7 +58,7 @@ const graph = new GraphView($('#graph'), { game, tables, suggest, onChange: (g, 
 const drawing = new Drawing($('#drawing'), { onPick: (b) => { if (view === 'graph') graph.focusLine(b.line); else { show('script'); editor.goto(b.line, 0, 0); } }, onFacing: (f) => { project.facing = f; changed(); }, onWrap: (n) => { project.wrap = n; changed(); } });
 const output = new Output($('#output'), { game, onOption: (k, x) => { project[k] = x; changed(); } });
 const ruler = new Ruler($('#ruler'), timeline, { onPick: (i) => setVersion(timeline.list[i].id) });
-const codex = new Codex($('#codex'), { game, onVersion: (i) => setVersion(timeline.list[i].id), onUse: (cmd) => { const text = project.script.replace(/\n*$/, '\n'); show('script'); editor.set(`${text === '\n' ? '' : text}${cmd}\n`, { keep: true }); const n = editor.value.split('\n').length - 2; editor.goto(n, 999); } });
+const codex = new Codex($('#codex'), { game, tables, onVersion: (i) => setVersion(timeline.list[i].id), onUse: (cmd) => { const text = project.script.replace(/\n*$/, '\n'); show('script'); editor.set(`${text === '\n' ? '' : text}${cmd}\n`, { keep: true }); const n = editor.value.split('\n').length - 2; editor.goto(n, 999); } });
 
 // ------------------------------------------------------------------------------------------ painting
 const options = () => ({ facing: project.facing, wrap: project.wrap, quiet: project.quiet, credit: project.credit, egg: project.egg && v.chains ? (v.states && game.reg.has('item', project.egg, v.index) !== true ? 'bat_spawn_egg' : project.egg) : null });
