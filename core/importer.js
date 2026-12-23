@@ -5,6 +5,9 @@ import { split } from './convert.js';
 import { OPPOSITE } from './layout.js';
 import { WOOL as COLOURS } from './script.js';
 
+/** The optional thank-you line, as this site writes it and as the first assembler did. */
+const THANKS = /^tellraw .*(patreon\.com\/GalSergey|Made with Blueprint\. .*github\.com\/MrHakan)/;
+
 const FACE = ['down', 'up', 'north', 'south', 'west', 'east'];
 const STEP = { north: [0, 0, -1], south: [0, 0, 1], west: [-1, 0, 0], east: [1, 0, 0], up: [0, 1, 0], down: [0, -1, 0] };
 const LETTER = { command_block: 'I', chain_command_block: 'C', repeating_command_block: 'R' };
@@ -57,7 +60,7 @@ function rebuild(commands) {
   let order = 0, clock = false;
   for (const c of commands) {
     const t = split(c);
-    if (t[0] === 'gamerule' && /^(commandBlockOutput|command_block_output)$/.test(t[1]) || /patreon\.com\/GalSergey/.test(c)) continue;
+    if (t[0] === 'gamerule' && /^(commandBlockOutput|command_block_output)$/.test(t[1]) || THANKS.test(c)) continue;
     if (/^kill @e\[type=(command_?block_?minecart|commandblock_minecart|MinecartCommandBlock)/i.test(c) || /^execute .*run kill @e\[type=(minecraft:)?command_block_minecart/.test(c)) continue;
     if (t[0] === 'fill' && /redstone_block$/.test(c)) { clock = true; continue; }
     if (t[0] !== 'setblock') { loose.push({ order: order++, command: c }); continue; }

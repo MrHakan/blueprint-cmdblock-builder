@@ -51,9 +51,9 @@ async function run(id) {
     for (const [name, text] of Object.entries(files)) if (!/tags\//.test(name)) { const to = path.join(pack, name); fs.mkdirSync(path.dirname(to), { recursive: true }); fs.writeFileSync(to, text); }
   } });
   await s.ready();
-  const P = await s.spawnPoint(), one = list.filter((g) => !g.pack), reach = v.since('1.13.1');
+  const P = await s.spawnPoint(), one = list.filter((g) => !g.pack), reach = v.since('1.14');
   // plots as big as each build needs, side by side in rows
-  const R = reach ? 100 : 78;                          // without /forceload, entities only move near the spawn
+  const R = reach ? 100 : 78;                          // up to 1.13 entities only move within 96 blocks of the spawn
   let x = P.x - R, z = P.z - R, tall = 0;
   for (const g of one) {
     g.build = oneCommand(parseScript(g.r.script), v, { wrap: 8 }); if (g.build.parts.length > 1) { g.skip = true; continue; }
@@ -89,7 +89,7 @@ async function run(id) {
     if (g.skip) continue;
     const want = tidy(meaning(g.graph, start(g.seed, g.p))), got = tidy(s.log.map((l) => l.match(new RegExp(`\\[([^\\]]*)\\] (${g.p}:.*)$`))).filter(Boolean).map((m) => `${m[1].startsWith(g.p) ? m[1] : '@'}: ${m[2].trimEnd()}`));
     said += want.length;
-    if (JSON.stringify(want) !== JSON.stringify(got)) { if (bad++ < 2) console.log(`FAIL ${id} seed ${g.seed} as a ${g.pack ? 'data pack' : 'one-command'}\n${g.r.script}\nthe cards mean ${JSON.stringify(want)}\nthe game did   ${JSON.stringify(got)}\n`); }
+    if (JSON.stringify(want) !== JSON.stringify(got)) { if (bad++ < 2) console.log(`FAIL ${id} seed ${g.seed} as a ${g.pack ? 'data pack' : `one-command, ${R - Math.max(Math.abs(g.o.x - P.x), Math.abs(g.o.z - P.z))} blocks from the edge`}\n${g.r.script}\nthe cards mean ${JSON.stringify(want)}\nthe game did   ${JSON.stringify(got)}\n`); }
   }
   console.log(`${bad ? 'FAIL' : ' ok '} ${id.padEnd(8)} ${list.filter((g) => !g.skip).length - bad} of ${list.filter((g) => !g.skip).length} runs match, ${said} messages compared`);
   s.proc.kill('SIGKILL');

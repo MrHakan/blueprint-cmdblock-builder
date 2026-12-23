@@ -54,10 +54,10 @@ export function buildSteps(doc, plan, v, opt = {}) {
 }
 
 function credit(v) {
-  const s = v.text === 'snbt', url = 'https://patreon.com/GalSergey';
+  const s = v.text === 'snbt', url = 'https://github.com/MrHakan';
   return s
-    ? `tellraw @p ["",{text:"Made with Command Block Assembler. ",color:"green"},{text:"Support GalSergey",color:"gold",click_event:{action:"open_url",url:"${url}"}}]`
-    : `tellraw @p {"text":"Made with Command Block Assembler. ","color":"green","extra":[{"text":"Support GalSergey","color":"gold","clickEvent":{"action":"open_url","value":"${url}"}}]}`;
+    ? `tellraw @p ["",{text:"Made with Blueprint. ",color:"green"},{text:"Thank you, MrHakan!",color:"gold",click_event:{action:"open_url",url:"${url}"}}]`
+    : `tellraw @p {"text":"Made with Blueprint. ","color":"green","extra":[{"text":"Thank you, MrHakan!","color":"gold","clickEvent":{"action":"open_url","value":"${url}"}}]}`;
 }
 
 /** The steps every part ends with: clear the tower, then the minecarts. */

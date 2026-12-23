@@ -123,3 +123,15 @@ test('structure and schematic files are well-formed', async () => {
     if (v.structureFile) { const s = zlib.gunzipSync(await structureFile(doc, v, {})); assert.ok(s.includes('palette') && s.includes('repeating_command_block') && s.includes('say "it\'s"')); }
   }
 });
+
+test('the thank-you line names MrHakan, and importing leaves it out', () => {
+  for (const id of ['1.8.9', '1.12.2', '1.20.4', '26.4.1']) {
+    const v = V(id), text = oneCommand(parseScript('# Setup\nsay hi\n'), v, { credit: true }).parts.map((p) => p.text).join('\n');
+    assert.match(text, /Made with Blueprint/, id); assert.match(text, /MrHakan/, id); assert.doesNotMatch(text, /GalSergey/, id);
+    assert.doesNotMatch(oneCommand(parseScript('# Setup\nsay hi\n'), v).parts.map((p) => p.text).join(), /MrHakan/, id);
+    assert.equal(importOneCommand(text), '# Setup\nsay hi\n', id);
+    // builds made before the line changed
+    assert.equal(importOneCommand(text.replace('github.com/MrHakan', 'patreon.com/GalSergey').replace('Made with Blueprint', 'Made with Command Block Assembler')), '# Setup\nsay hi\n', id);
+    const line = oneCommand(parseScript('# Setup\nsay hi\n'), v, { credit: true }).commands?.find((c) => /MrHakan/.test(c)); if (line) assert.deepEqual(checkScript(parseScript(line), game, v).filter((p) => p.severity === 'error'), [], id);
+  }
+});
