@@ -349,6 +349,14 @@ function nbtPath(r, ctx) {
   }
   if (r.pos === s) r.fail('Missing an NBT path');
 }
+function slot(r, ctx, list) {
+  const s = r.pos, w = r.while(/[^\s]/);
+  ctx.hint(s, r.pos, () => list, 'slot');
+  if (!w) r.fail('Missing a slot, such as weapon.mainhand');
+  if (w.startsWith('slot.')) r.fail(`Slots lost their slot. prefix in 1.13`, s, r.pos, { replace: w.slice(5) });
+  if (!/^(armor|weapon|container|hotbar|inventory|enderchest|horse|villager|player|mob|saddle|contents)(\.[a-z0-9*.]+)?$/.test(w)) r.fail(`There is no slot called ${w}`, s, r.pos, nearest(list, w) ? { replace: nearest(list, w) } : undefined);
+  ctx.tok('keyword', s, r.pos);
+}
 const inline = (reg) => (r, ctx) => (/[{[]/.test(r.peek()) ? value(r, ctx) : id(r, ctx, reg));
 const word = (what, type = 'name', re = /[^\s]/) => (r, ctx) => { const s = r.pos, w = r.while(re); if (!w) r.fail(`Missing ${what}`); ctx.tok(type, s, r.pos); return w; };
 const objective = (r, ctx) => { const s = r.pos, w = r.while(/[0-9A-Za-z_\-.+]/); ctx.hint(s, r.pos, () => ctx.names?.objectives || [], 'objective'); if (!w) r.fail('Missing a scoreboard objective'); ctx.tok('name', s, r.pos); };
@@ -401,8 +409,8 @@ export const PARSERS = {
   'minecraft:scoreboard_slot': (r, ctx) => oneOf(r, ctx, ['list', 'sidebar', ...(ctx.v.since('1.20.2') ? ['below_name'] : ['belowName']), ...COLORS.map((c) => `sidebar.team.${c}`)], 'a display slot'),
   'minecraft:swizzle': (r, ctx) => { const s = r.pos, w = r.while(/[a-z]/); ctx.hint(s, r.pos, () => ['xyz', 'xz', 'y', 'x', 'z', 'xy', 'yz'], 'axes'); if (!/^(?!.*(.).*\1)[xyz]{1,3}$/.test(w)) r.fail('Expected axes such as xz', s, Math.max(r.pos, s + 1)); ctx.tok('keyword', s, r.pos); },
   'minecraft:team': word('a team', 'name', /[0-9A-Za-z_\-.+]/),
-  'minecraft:item_slot': (r, ctx) => { const s = r.pos; ctx.hint(s, r.pos + (r.text.slice(s).match(/^\S*/)[0].length), () => SLOTS, 'slot'); word('a slot', 'keyword')(r, ctx); },
-  'minecraft:item_slots': (r, ctx) => { const s = r.pos; ctx.hint(s, r.pos + (r.text.slice(s).match(/^\S*/)[0].length), () => [...SLOTS, 'armor.*', 'container.*', 'hotbar.*', 'inventory.*', 'weapon.*'], 'slot'); word('a slot', 'keyword')(r, ctx); },
+  'minecraft:item_slot': (r, ctx) => slot(r, ctx, SLOTS),
+  'minecraft:item_slots': (r, ctx) => slot(r, ctx, [...SLOTS, 'armor.*', 'container.*', 'hotbar.*', 'inventory.*', 'weapon.*']),
   'minecraft:slot_source': (r, ctx) => (/[{[]/.test(r.peek()) ? value(r, ctx) : PARSERS['minecraft:item_slots'](r, ctx)),
   'minecraft:swing_animation': (r, ctx) => (/[{[]/.test(r.peek()) ? value(r, ctx) : word('an animation', 'keyword')(r, ctx)),
   'minecraft:context_int_provider': (r, ctx) => (/[{[]/.test(r.peek()) ? value(r, ctx) : /[-\d]/.test(r.peek()) ? number(r, ctx) : id(r, ctx, null)),

@@ -1,0 +1,67 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { game, V, ok, why } from './helpers.js';
+
+const verdicts = JSON.parse(fs.readFileSync(new URL('./verdicts.json', import.meta.url)));
+// Where we differ from the game on purpose, or cannot know better:
+const DIFFERENT = {
+  'give @p diamond_sword[enchantments={levels:{sharpness:5}}]': 'values inside components are not checked',
+  'execute if predicate a:b run say hi': 'the predicate could come from a data pack',
+  'summon falling_block ~ ~1 ~ {BlockState:{Name:"stone"},Time:1}': 'the game accepts it, then drops sand',
+  'summon falling_block ~ ~1 ~ {BlockState:{id:"stone"},Time:1}': 'the game accepts it, then drops sand',
+};
+for (const [id, answers] of Object.entries(verdicts)) {
+  test(`agrees with the real ${id} about ${Object.keys(answers).length} commands`, () => {
+    for (const [cmd, says] of Object.entries(answers)) {
+      if (DIFFERENT[cmd]) continue;
+      assert.equal(ok(cmd, id), says === true, `${cmd}\n  the game: ${says === true ? 'fine' : says}\n  us: ${why(cmd, id)[0] || 'fine'}`);
+    }
+  });
+}
+
+test('covers every release from 1.4.2 on', () => {
+  assert.equal(game.timeline.list[0].id, '1.4.2');
+  assert.ok(game.timeline.list.length >= 96);
+  for (const v of game.timeline.all()) assert.ok(ok('say hi', v.id), v.id);
+});
+
+test('knows when commands and ids came and went', () => {
+  assert.deepEqual(why('give @p mace', '1.20.4'), ['mace was added in 1.20.5']);
+  assert.deepEqual(why('testfor @p', '1.13'), ['/testfor is gone since 1.13']);
+  assert.deepEqual(why('random value 1..5', '1.19'), ['/random was added in 1.20.2']);
+  assert.deepEqual(why('gamerule doFireTick false', '26.4.1'), ['doFireTick is gone since 1.21.11']);
+  assert.deepEqual(why('gamerule keep_inventory true', '1.20'), ['keep_inventory was added in 1.21.11']);
+});
+
+test('old syntax only works in old versions', () => {
+  const pairs = [
+    ['execute @a ~ ~ ~ say hi', 'execute as @a at @s run say hi'],
+    ['effect @p speed 30 1 true', 'effect give @p speed 30 1 true'],
+    ['give @p wool 1 14', 'give @p red_wool 1'],
+    ['kill @e[type=item,r=5]', 'kill @e[type=item,distance=..5]'],
+    ['setblock ~ ~ ~ command_block 0 replace {Command:"say hi"}', 'setblock ~ ~ ~ command_block{Command:"say hi"}'],
+  ];
+  for (const [old, now] of pairs) { assert.ok(ok(old, '1.12.2'), old); assert.ok(!ok(old, '1.13'), old); assert.ok(ok(now, '1.13'), now); assert.ok(!ok(now, '1.12.2'), now); }
+});
+
+test('selectors follow their history', () => {
+  assert.ok(!ok('kill @e', '1.7.10')); assert.ok(ok('kill @e', '1.8'));
+  assert.match(why('tp @s ~ ~1 ~', '1.11.2')[0], /@s needs 1\.12/);
+  assert.match(why('kill @n', '1.20.6')[0], /@n needs 1\.21/);
+});
+
+test('suggests what the version has', () => {
+  const at = (text, id) => game.commands.complete(text, V(id))?.items.map((i) => i.label) || [];
+  assert.ok(at('give @p gold', '26.4.1').includes('golden_spear'));
+  assert.ok(!at('give @p gold', '1.21').includes('golden_spear'));
+  assert.ok(at('setblock ~ ~ ~ chain_command_block[', '1.13').includes('facing='));
+  assert.ok(at('execute as @a ', '26.4.1').includes('at'));
+  assert.ok(at('summon Creep', '1.8.9').includes('Creeper'));
+});
+
+test('offers a fix for slips', () => {
+  const p = game.commands.check('sya hi', V('26.4.1')).problems[0];
+  assert.equal(p.replace, 'say');
+  assert.equal(game.commands.check('give @p diamnd', V('26.4.1')).problems[0].near, 'diamond');
+});

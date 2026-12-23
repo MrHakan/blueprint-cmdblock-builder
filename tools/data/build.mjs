@@ -166,6 +166,6 @@ write('commands.json', { parsers, pool, trees });
 write('registries.json', registries);
 write('states.json', { shapes, blocks: states });
 write('components.json', { values, items: comp });
-write('flattening.json', legacy.flattening);
+write('flattening.json', { ...legacy.flattening, entities: legacy.renamed1_11 });
 console.log(`${releases.length} releases (${releases[0].id} to ${releases.at(-1).id}), ${pool.length} command nodes, ${parsers.length} argument types, ${(total / 1024).toFixed(0)} kB gzipped in total`);
 if (process.argv.includes('--verbose')) console.log([...unknown].join('\n'));
