@@ -57,7 +57,7 @@ export class CommandSet {
 
   /** Every way to write a command, for the reference panel: ["give <targets> <item> [<count>]", …]. */
   usage(name, v, max = 40) {
-    const { pool, parsers } = this.raw, lines = [];
+    const { pool } = this.raw, lines = [];
     const show = (n, label) => (n.p === undefined ? label : `<${label}>`);
     const walk = (i, prefix, depth) => {
       const n = pool[i];
@@ -74,7 +74,6 @@ export class CommandSet {
     if (start === undefined) return [];
     const top = pool[start];
     if (top.r) { return [`${name} … (same as ${top.r})`]; }
-    void parsers;
     walk(start, name, 0);
     return lines;
   }

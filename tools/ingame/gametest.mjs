@@ -12,7 +12,7 @@ import { quote } from '../../core/snbt.js';
 import { structureFile, functionFiles } from '../../core/files.js';
 import { oneCommand } from '../../core/onecommand.js';
 import { parseScript } from '../../core/script.js';
-import { setblock } from '../../core/layout.js';
+import { layout, setblock } from '../../core/layout.js';
 import { jarFor } from './server.mjs';
 import { scenarios, judge, blockChecks } from './scenarios.mjs';
 
@@ -44,13 +44,14 @@ async function writePack(dir, v, list) {
     check.push(`execute positioned ${o.x} ${o.y} ${o.z} if entity @e[distance=..20] run say ${sc.tag}:block leftovers`);
   });
   // the same build as a structure file, placed by the game itself
-  const first = list[0], s = { x: 1000, y: 100, z: 1060 }, file = path.join(dir, 'data/bp/structure');
+  // (with its own lines, so what it says can be told apart)
+  const copy = parseScript(list[0].src.replaceAll('north:', 'structure:')), first = { doc: copy, opt: list[0].opt, plan: layout(copy, v, list[0].opt) }, s = { x: 1000, y: 100, z: 1060 }, file = path.join(dir, 'data/bp/structure');
   fs.mkdirSync(file, { recursive: true });
   fs.writeFileSync(path.join(file, 'build.nbt'), await structureFile(first.doc, v, first.opt));
   start.push(`forceload add ${s.x - 20} ${s.z - 20} ${s.x + 20} ${s.z + 20}`, 'schedule function bp:place 20t');
   fs.writeFileSync(path.join(fn, 'place.mcfunction'), `place template bp:build ${s.x + first.plan.min.x} ${s.y + first.plan.min.y} ${s.z + first.plan.min.z}\n`);
-  first.structure = blockChecks(first, v, s, 'structure:block');
-  check.push(...first.structure.map((c) => c.command));
+  list[0].structure = blockChecks(first, v, s, 'structure:block');
+  check.push(...list[0].structure.map((c) => c.command));
   // a spawn egg holds a falling command block; drop that block the way the egg would
   const egg = oneCommand(parseScript('# Setup\nsay egg:hatched'), v, { egg: 'bat_spawn_egg' }).parts[0].text, inside = egg.slice(egg.indexOf('entity_data=') + 12, -1);
   start.push('forceload add 1060 1060', 'fill 1050 99 1050 1070 99 1070 stone', `summon falling_block 1060 103 1060 ${inside}`, `execute positioned 1060 103 1065 run ${egg.replace('@p', '@a')}`);
@@ -94,7 +95,7 @@ async function run(id) {
   const said = (re) => log.filter((l) => re.test(l)).length;
   if (process.env.VERBOSE) console.log(log.filter((l) => /structure|template/i.test(l)).slice(0, 8).join('\n'));
   const extra = [
-    ['structure', list[0].structure.every((c) => said(new RegExp(`\\] structure:block ${c.n} ok`)))],
+    ['structure', list[0].structure.every((c) => said(new RegExp(`\\] structure:block ${c.n} ok`))) && said(/\] structure:setup "quoted" 1/) === 1 && said(/\] structure:setup 7/) === 1 && said(/\] structure:loop A/) > 100],
     ['data pack', said(/\] pack:loaded/) === 1 && said(/\] pack:ticked/) > 100 && Math.abs(said(/\] pack:after/) - said(/\] pack:ticked/)) < 2 && !said(/\] pack:MUST-NOT-RUN/)],
     ['spawn egg', said(/\] egg:hatched/) === 1],
   ];

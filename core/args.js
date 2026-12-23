@@ -114,10 +114,8 @@ function coords(r, ctx, n, { local = true, int = false } = {}) {
 }
 const value = (r, ctx, mode = ctx.v.snbt) => parseValue(r, mode, { token: ctx.tok, single: ctx.v.singleQuotes, quoteOnly: ctx.v.escapes === 'quote-only' });
 function nbt(r, ctx) {
-  const s = r.pos;
   if (r.peek() !== '{') r.fail('NBT starts with {');
   const n = value(r, ctx);
-  void s;
   blockStateKeys(n, ctx);
   return n;
 }
