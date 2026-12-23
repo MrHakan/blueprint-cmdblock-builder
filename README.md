@@ -1,148 +1,116 @@
-# Command Block Assembler
+# Blueprint
 
-A powerful tool to generate "One Command Creation" commands for Minecraft.
+Build command block contraptions for **every version of Minecraft: Java Edition that has command blocks**: 96 releases, from 1.4.2 (2012) to 26.4.1.
 
-![UI Screenshot](assets/ui_screenshot.png)
+Write them as text or as a graph, watch them take shape in 3D, and take them into the game as a single command, a data pack, or a structure file.
 
-## Overview
+![Blueprint](assets/screenshot.png)
 
-There are 4 sections for executing commands:
+## What it does
 
-1.  **Just a command**: Will execute the specified command as is once at startup. Convenient to use to give the player an example item, for example.
-2.  **Setup**: Will insert the specified commands into a chain of commands that will be executed only once. Convenient to use for initialization, such as creating scoreboards, teams, etc.
-3.  **Controller**: The specified commands will create a chain of command blocks that will be executed every tick.
-4.  **Manual**: First command block will be impulse and require redstone.
+- **Version scale.** Every release is a mark on the ruler, coloured by whether your build works there. Drag along it and everything follows: checking, suggestions, the drawing and the exports.
+- **Real checking.** Commands are checked against the command tree of the version you picked, and ids against its registries. You are told *when* something changed: "mace was added in 1.20.5".
+- **Rewriting.** Paste a 1.8 script into 26.4.1 and press *Rewrite*. `/execute`, selectors, data values, enchantment numbers, item NBT, JSON text, game rules and more are brought up to date, and you see every change with its reason.
+- **Graph.** The same build as connected cards. A card says what should happen and is written in each version's own syntax, so one graph works for 1.8 and for today.
+- **Codex.** Look up any item, block, entity, effect, game rule, sound or command: which versions have it, its block states or default components, and how to write it.
+- **Sharing.** A link holds the whole build. There is no server and nothing is uploaded.
 
-All commands by default will be executed as "Just a command". So you can start the commands by giving the player some example items.
+### How it gets built in each era
 
-## Usage
+| Versions | Method | One command | Data pack | Files |
+| --- | --- | --- | --- | --- |
+| 1.9 and up | Chain and repeating command blocks | yes | 1.12 and up | `.nbt`, `.schem` or `.schematic` |
+| 1.8 | Fill clock: a row of blocks under redstone that `/fill` keeps renewing | yes | | `.schematic` |
+| 1.7.2 to 1.7.10 | Relay: a redstone block that hops from command to command | steps only | | `.schematic` |
+| 1.4.2 to 1.6.4 | Command blocks you wire yourself | steps only | | `.schematic` |
 
-To switch to another section, you need to enter a line with the corresponding comment.
-
-*   `# In chat`: All commands below will be executed as **Just command** - without creating command blocks.
-*   `# Setup`: All commands below will be executed as **Setup**.
-*   `# Controller` / `# Command block`: All commands below will be executed every tick (**Controller**).
-*   `# Manual`: The commands will always be executed with the **Manual** mode.
-
-Comment lines are also supported (lines starting with `#` but not matching the keywords above) and will be ignored when assembling commands.
-
-### Multiple Sections
-
-You can have several Setup / Controller sections. In this case, this will create a new chain of commands nearby. Empty lines between sections will increase the distance between command chains.
-
-Example creating two command blocks 2 blocks apart:
-
-```mcfunction
-# Setup
-say Hello
-
-
-# Setup
-say World
-```
-
-### Command Block Configuration
-
-By default, the first command block in the section will be impulse (Setup) or repeating (Controller), and all command blocks below will be a chain. In this case, all command blocks are unconditional and always active.
-
-You can configure this by specifying modifiers at the beginning of the command line:
-
-*   `[RUA]` - **R**epeating, **U**nconditional, **A**lways active.
-*   `[CCA]` - **C**hain, **C**onditional, **A**lways active.
-*   `[IUN]` - **I**mpulse, **U**nconditional, **N**eeds redstone.
-
-Any combination is supported.
-
-### Direction
-
-You can also select the direction in which the chains of command blocks will be directed on the site. For very long commands, it is recommended to use the direction to the north, since this will create the shortest command.
-
-### Special Modifiers
-
-*   **`[sign]`**: The line will be processed as text for a sign. You can set any type of sign, e.g., `[bamboo_sign]`. To go to a new line, use `|`.
-*   **`[button]`** / **`[lever]`**: Must be on the same line as the command. Supports all button types. Using these modifiers will automatically set the command block as requiring redstone (even in Controller sections).
-*   **`[wool]`** (subject to change): Prepares a place before the first command block to place a redstone block to activate the command chain. When activated, this replaces the redstone block with wool. Any color wool can be used. Automatically makes the command block require redstone.
-
-## Examples
-
-![In-Game Screenshot](assets/ingame_screenshot.png)
-
-### Complex Example
+## The script
 
 ```mcfunction
 # In chat
-## Create rnd scoreboard
 scoreboard objectives add rnd dummy
 
-## Random button
-# Manual
-[sign] Click to | random output
-[polished_blackstone_button] execute store result score #command_block rnd run random value 1..5
-execute if score #command_block rnd matches 1 run setblock ^2 ^ ^-1 redstone_block
-execute if score #command_block rnd matches 2 run setblock ^3 ^ ^-2 redstone_block
-execute if score #command_block rnd matches 3 run setblock ^4 ^ ^-3 redstone_block
-execute if score #command_block rnd matches 4 run setblock ^5 ^ ^-4 redstone_block
-execute if score #command_block rnd matches 5 run setblock ^6 ^ ^-5 redstone_block
-
-## Outputs
-# Manual
-[birch_sign] ||Output 1
-[red_wool] say Example Output 1
-# Manual
-[sign] |Output 2
-[yellow_wool] say Example Output 2
-# Manual
-[sign] |Output 3
-[brown_wool] say Example Output 3
-# Manual
-[sign] |Output 4
-[blue_wool] say Example Output 4
-# Manual
-[sign] |Output 5
-[gray_wool] say Example Output 5
+# Manual Roll
+[sign] | Press for a | random result
+[polished_blackstone_button] execute store result score #roll rnd run random value 1..5
+execute if score #roll rnd matches 5 run say Jackpot!
 ```
 
-### Multi-Controller Example
+A heading starts a section. Everything below it belongs to that section.
 
-```mcfunction
-# Example item
-give @s stick
-give @s apple
+| Heading | Runs |
+| --- | --- |
+| `# In chat` | once, without a command block. This is also what happens before the first heading |
+| `# Setup` | once, as soon as it is placed |
+| `# Controller` or `# Command block` | every tick |
+| `# Manual` | when you power it |
 
-# Setup 1
-say Setup 1
-say Setup 2
-say Setup 3
+You can write a name after the heading. Other lines that start with `#` are notes. Each blank line before a heading leaves one more block of space.
 
-# Setup 2
-say Setup 1
-say Setup 2
-say Setup 3
+Modifiers go in front of a command:
 
-# Controller
-[RUN] say Tick 1
-say Tick 2
-say Tick 3
+- `[RUA]`, `[CCA]`, `[IUN]`… set the block: **R**epeating, **C**hain or **I**mpulse, then **C**onditional or **U**nconditional, then **A**lways active or **N**eeds redstone.
+- `[button]`, `[lever]`, `[birch_button]`… put one on top of the block.
+- `[sign] one | two` on the line above hangs a sign on the front. `[birch_sign]` and the other woods work too.
+- `[red_wool]` on the first command makes a pad where a redstone block sets the chain off.
 
-# Controller
-[RUN] say Tick 1
-say Tick 2
-say Tick 3
+`@s` at the start of a command becomes `@p`, because a command block is nobody. Inside `/execute` it is left alone.
 
-# Controller
-[RUN] say Tick 1
-say Tick 2
-say Tick 3
+## Logic in the graph
+
+These rules hold whatever the commands on the cards do to the world:
+
+- **If** asks its question once and writes the answer down. Either Yes runs or No runs, never both, even if a command in Yes changes the answer. **After** follows in both cases. If both branches lead to the same card, that card runs once.
+- **Execute as** picks its targets once. Every command in Do goes to the same ones, so a random mob stays the same mob.
+- Inside Execute as, an If gets its own answer for each target.
+- **Only if the command before it worked** looks at the command card right before it on the same line. Inside Execute as it looks at that same target (1.13 and up; before that, at whether it worked for anyone).
+- **Repeat** and **Set variable** are settled while the script is written. A variable set in Yes does not exist in No. Use a score for anything that changes while the game runs.
+
+A card that never runs, or that the chosen version cannot do properly, says so on the card. If works from 1.9, inside Execute as from 1.13. Execute as works from 1.8.
+
+To keep these promises the script uses scoreboard objectives called `bp_if1`, `bp_ok1` and so on, and tags called `bp_as1` and `bp_at1`. The objectives are created for you, and the tags are removed again.
+
+## Run it yourself
+
+There is nothing to install or build. You need [Node.js](https://nodejs.org) 20.11 or newer.
+
+```sh
+npm start        # http://localhost:3000
+npm test
 ```
 
-> **Note**: You may notice `@s` used for `/give`. The site automatically corrects this to `@p` if `@s` is the target selector, giving the item to the player without creating a command block.
+| Folder | What is in it |
+| --- | --- |
+| `core/` | The engine. No browser needed: versions, command checking, layout, exports, converting, graph |
+| `ui/`, `styles/` | The page |
+| `data/` | Command trees, registries, block states and components for all versions. Generated, about 170 kB compressed |
+| `tools/data/` | Makes `data/` from Mojang's reports |
+| `tools/ingame/` | Runs builds inside the real game |
 
-## Local Development
+### When a new Minecraft version comes out
 
-1.  Run `npm install`.
-2.  Run `npm start` (or `node server.js`).
-3.  Open `http://localhost:3000/cba.html`.
+```sh
+npm run data
+npm test
+```
 
-## Support
+This downloads the reports for every release and rebuilds `data/`. The new version appears on the scale. If the game changed how it stores things, `core/versions.js` is the one place that lists such differences.
 
-Please report any bugs on the site to **GalSergey**.
+### Checking against the real game
+
+```sh
+node tools/ingame/gametest.mjs 26.4.1        # builds, buttons, structures, data packs, spawn eggs
+node tools/ingame/verdicts.mjs 26.4.1        # does our checker agree with the game's?
+node tools/ingame/servertest.mjs 1.7.2       # the same builds in an ordinary server
+node tools/ingame/towers.mjs 1.12.2          # one-commands of many sizes on cluttered ground
+node tools/ingame/logictest.mjs 1.20.4       # random graphs: does the game do what the cards say?
+node tools/ingame/picktest.mjs 1.8.9         # does Execute as keep its targets?
+```
+
+`gametest` and `verdicts` use the test server that ships with 1.21.5 and newer. The others run an ordinary server, and work for older versions too. From 1.7.10 on you have to agree to the [Minecraft EULA](https://aka.ms/MinecraftEULA) by adding `--accept-eula`. Each version needs the Java it was made for on your `PATH`, or in `JAVA`.
+
+## Credits
+
+The script format and the original Command Block Assembler are by **GalSergey**: [Patreon](https://www.patreon.com/GalSergey), [data packs](https://modrinth.com/user/GalSergey). Version data comes from Mojang's own reports, collected by [misode/mcmeta](https://github.com/misode/mcmeta), and from [PrismarineJS/minecraft-data](https://github.com/PrismarineJS/minecraft-data) for the oldest releases. Fonts: Departure Mono, Barlow and Commit Mono, under the Open Font License.
+
+Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.

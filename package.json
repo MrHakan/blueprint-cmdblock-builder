@@ -1,11 +1,14 @@
 {
     "name": "blueprint-command-gen",
-    "version": "1.0.0",
-    "description": "Minecraft Command Block Assembler and Blueprint Editor tools",
-    "main": "server.js",
+    "version": "2.0.0",
+    "description": "Build command block contraptions as text or as a graph, and export them for any version of Minecraft: Java Edition",
+    "type": "module",
+    "private": true,
     "scripts": {
-        "start": "node server.js",
-        "dev": "node server.js"
+        "start": "node tools/serve.mjs",
+        "dev": "node tools/serve.mjs",
+        "test": "node --test \"tests/*.test.js\"",
+        "data": "node tools/data/fetch.mjs && node tools/data/build.mjs"
     },
     "keywords": [
         "minecraft",
@@ -19,9 +22,7 @@
         "type": "git",
         "url": "https://github.com/MrHakan/blueprint-cmdblock-builder.git"
     },
-    "dependencies": {
-        "express": "^4.18.2",
-        "cors": "^2.8.5",
-        "body-parser": "^1.20.2"
+    "engines": {
+        "node": ">=20.11"
     }
 }

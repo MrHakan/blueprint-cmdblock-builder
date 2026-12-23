@@ -1,0 +1,300 @@
+# One command per line. tools/ingame/verdicts.mjs asks the real game whether each one parses;
+# tests/commands.test.js then checks that ours agrees.
+say hello world
+say
+give @p diamond
+give @p diamond 64
+give @p diamond 0
+give @p diamnd
+give @p minecraft:diamond_sword[enchantments={sharpness:5}]
+give @p diamond_sword[enchantments={levels:{sharpness:5}}]
+give @p diamond_sword{Enchantments:[]}
+give @p stone[custom_name="Hi there"]
+give @p stone[custom_name={text:"Hi",color:"red"}]
+give @p stone[custom_name='{"text":"Hi"}']
+give @p stone[not_a_component=1]
+give @p stone[unbreakable={}] 3
+give @p stone[!max_stack_size]
+give @p stone[max_stack_size=99] 99
+give Steve stone
+give @e stone
+give @e[type=player] stone
+give @e[type=player,limit=1] stone
+give @p #logs
+give @p golden_spear
+give @p mace
+execute as @a at @s run say hi
+execute as @a at @s if entity @e[type=zombie,distance=..5] run kill @s
+execute if entity @s
+execute unless entity @e[type=#skeletons]
+execute if block ~ ~-1 ~ stone run say hi
+execute if block ~ ~-1 ~ #logs[axis=x] run say hi
+execute if block ~ ~-1 ~ oak_log[axis=q] run say hi
+execute if block ~ ~-1 ~ oak_log[foo=1] run say hi
+execute if score @s a matches 1.. run say hi
+execute if score @s a matches ..5 run say hi
+execute if score @s a matches 5..1 run say hi
+execute if score #x a = #y b run say hi
+execute if score #x a == #y b run say hi
+execute store result score #a b run random value 1..5
+execute store success storage a:b c.d byte 1 run say hi
+execute positioned ~ ~1 ~ rotated 0 90 facing entity @p eyes anchored eyes align xz in the_nether run say x
+execute align xx run say hi
+execute as @a
+execute as @a run
+execute run say hi
+execute @a ~ ~ ~ say hi
+execute if predicate a:b run say hi
+execute if data storage a:b c run say hi
+execute if data block ~ ~ ~ Items[0].id run say hi
+execute if biome ~ ~ ~ plains run say x
+execute if dimension overworld run say x
+execute if loaded ~ ~ ~ run say x
+execute if items entity @s weapon.mainhand stone run say hi
+execute if items entity @s container.* *[damage~{damage:5}] run say hi
+execute on owner run say hi
+execute summon pig run say hi
+execute as @a[gamemode=!creative,tag=a,tag=!b,team=,scores={x=1..,y=..5},limit=3,sort=nearest] run say hi
+execute as @a[gamemode=foo] run say hi
+execute as @a[sort=closest] run say hi
+execute as @a[limit=0] run say hi
+execute as @a[r=5] run say hi
+execute as @a[name="Hello World"] run say hi
+execute as @a[nbt={Health:5f}] run say hi
+execute as @a[advancements={story/root=true}] run say hi
+execute as @a[x_rotation=-90..0] run say hi
+execute as @q run say hi
+execute as @n run say hi
+kill
+kill @e[type=pig]
+kill @e[type=pigg]
+kill @e[
+kill @e[]
+kill @e[type=pig
+summon pig
+summon pig ~ ~ ~
+summon pig ~ ~
+summon pig ~ ~ ~ {NoAI:1b}
+summon pig ~ ~ ~ {NoAI:1b
+summon pig ~ ~ ~ {NoAI:1b,}
+summon falling_block ~ ~1 ~ {BlockState:{Name:"stone"},Time:1}
+summon falling_block ~ ~1 ~ {BlockState:{id:"stone"},Time:1}
+summon herobrine
+summon pig ^ ^ ^1
+summon pig ~ ^ ~
+setblock ~ ~ ~ stone
+setblock ~ ~ ~ minecraft:stone replace
+setblock ~ ~ ~ stone 0
+setblock ~ ~ ~ stone foo
+setblock ~ ~ ~ chain_command_block[facing=north,conditional=true]{Command:"say \"hi\"",auto:1b}
+setblock ~ ~ ~ chain_command_block[facing=nort]
+setblock ~ ~ ~ command_block{Command:'say "hi"',auto:1}
+setblock ~ ~ ~ #logs
+setblock 0 64 0 oak_sign[rotation=8]{front_text:{messages:["a","b","",""]}}
+setblock ~ ~ ~ air destroy
+setblock 1.5 2 3 stone
+fill ~ ~ ~ ~5 ~5 ~5 stone
+fill ~ ~ ~ ~5 ~5 ~5 stone replace #logs
+fill ~ ~ ~ ~5 ~5 ~5 stone hollow
+fill ~ ~ ~ ~5 ~5 stone
+clone ~ ~ ~ ~1 ~1 ~1 ~5 ~5 ~5 masked move
+clone ~ ~ ~ ~1 ~1 ~1 ~5 ~5 ~5 filtered stone force
+tellraw @a "hi"
+tellraw @a {text:"hi",color:"gold"}
+tellraw @a {"text":"hi","color":"gold"}
+tellraw @a ["",{text:"a"},{text:"b",bold:true}]
+tellraw @a hello world
+tellraw @a hello
+tellraw @a {text:"hi",click_event:{action:"run_command",command:"/say x"}}
+tellraw @a {text:"hi"
+tellraw @a {selector:"@s"}
+title @a title "hi"
+title @a actionbar {text:"x"}
+title @a times 10 20 10
+title @a times 10t 1s 10t
+title @a subtitl "x"
+effect give @s speed
+effect give @s speed 30 1 true
+effect give @s speed infinite 1
+effect give @s sped 30
+effect clear @s
+effect clear @s speed
+effect @s speed 30
+gamemode creative
+gamemode creative @a
+gamemode 1
+gamemode c @a
+gamerule keep_inventory true
+gamerule keepInventory true
+gamerule random_tick_speed 3
+gamerule random_tick_speed true
+gamerule nope true
+time set day
+time set 1000
+time set 1d
+time add 5s
+time query daytime
+time query time
+time set
+weather rain
+weather rain 600
+weather rain 600s
+weather snow
+difficulty hard
+difficulty 3
+scoreboard objectives add a dummy
+scoreboard objectives add a dummy "Name"
+scoreboard objectives add a minecraft.used:minecraft.stone
+scoreboard objectives add a nope.nope
+scoreboard objectives add
+scoreboard objectives setdisplay sidebar a
+scoreboard objectives setdisplay below_name a
+scoreboard objectives setdisplay belowName a
+scoreboard players set @s a 5
+scoreboard players set #x a -5
+scoreboard players set * a 5
+scoreboard players set @s a five
+scoreboard players operation @s a += #b c
+scoreboard players operation @s a ++ #b c
+scoreboard players add @s a -1
+scoreboard players reset @a
+scoreboard players enable @a trig
+team add red
+team modify red color red
+team modify red color pinkish
+team join red @a
+tag @s add foo
+tag @s remove foo
+attribute @s max_health base set 40
+attribute @s generic.max_health base set 40
+attribute @s max_health modifier add a:b 5 add_value
+attribute @s max_health modifier add a:b 5 add
+data merge entity @s {a:1}
+data modify storage a:b c set value 5
+data modify storage a:b c set value [1,2,"x"]
+data modify storage a:b c.d[0].e append from entity @s Pos
+data modify storage a:b c.d[{x:1}].e merge value {a:1}
+data modify storage A:b c set value 5
+data get entity @s
+data remove block ~ ~ ~ Items[0]
+damage @s 5
+damage @s 5 fall
+damage @s 5 fell
+damage @s 5 player_attack by @p
+enchant @s sharpness 5
+enchant @s sharpnes 5
+experience add @s 5 levels
+xp add @s 5
+xp 5 @s
+tp @s ~ ~5 ~
+tp @s @p
+tp @s ~ ~5 ~ 0 90
+tp @s ~ ~5 ~ facing 0 64 0
+tp @s ~ ~5 ~ facing entity @p eyes
+tp ~ ~ ~
+tp @s 1 2
+teleport @s ^ ^ ^5
+particle flame
+particle flame ~ ~1 ~ 0.1 0.1 0.1 0 10 force @a
+particle dust{color:[1.0,0.0,0.0],scale:1.0} ~ ~ ~
+particle dust 1 0 0 1 ~ ~ ~
+particle flme
+playsound entity.pig.ambient master @a
+playsound entity.pig.ambient master @a ~ ~ ~ 1 1
+playsound custom.sound master @a
+playsound entity.pig.ambient loud @a
+ride @s mount @n[type=pig]
+random value 1..10
+random value 1
+random roll 1..10
+item replace entity @s weapon.mainhand with diamond_sword 1
+item replace block ~ ~ ~ container.0 from entity @s hotbar.0
+clear @s
+clear @s stone 5
+clear @s #logs
+clear @s *[custom_data~{a:1b}]
+bossbar add a:b "Name"
+bossbar set a:b color red
+bossbar set a:b value 5
+spreadplayers ~ ~ 5 50 false @a
+spawnpoint @a ~ ~ ~
+setworldspawn 0 64 0
+worldborder set 100 10
+worldborder center 0 0
+forceload add 0 0
+forceload add 0 0 64 64
+schedule function a:b 5s
+schedule function a:b 5s append
+function a:b
+function a:b {x:1}
+function #a:b
+function A:b
+loot give @s loot chests/simple_dungeon
+loot spawn ~ ~ ~ kill @e[type=pig,limit=1]
+place feature oak
+place structure village_plains ~ ~ ~
+place template a:b ~ ~ ~ 180 left_right
+locate biome plains
+locate biome plain
+locate structure village_plains
+locate structure #village
+locate plains
+return 1
+return run say hi
+return fail
+rotate @s 0 90
+tick freeze
+tick rate 20
+tick step 5
+stopsound @a
+stopsound @a music
+stopsound @a * custom:sound
+transfer example.com
+trigger foo
+trigger foo set 5
+recipe give @a *
+advancement grant @s everything
+advancement grant @s only story/root
+testfor @p
+testforblock ~ ~ ~ stone
+replaceitem entity @s weapon stone
+toggledownfall
+blockdata ~ ~ ~ {}
+nonsense
+sya hi
+# written by the converter and by the graph
+give @p diamond_sword[custom_name={text:"Blade"},lore=[{text:"a"},{text:"b"}],enchantments={sharpness:5},unbreakable={}] 1
+give @p red_wool 5
+setblock ~ ~1 ~ chest[facing=south]{CustomName:"x"}
+fill ~ ~ ~ ~5 ~5 ~5 granite replace grass_block
+execute as @a at @s if block ~ ~-1 ~ granite run say hi
+execute as @e[type=zombie,distance=..5] at @s positioned ~ ~1 ~ run setblock ~ ~ ~ oak_log[axis=x]
+execute if entity @p[scores={a=1..5}]
+effect give @p speed 30 2 true
+experience add @p 5 levels
+execute if score @p a matches 1..5
+scoreboard objectives add j minecraft.used:minecraft.carrot_on_a_stick
+item replace entity @p weapon with diamond_sword
+gamerule raids false
+worldborder set 100 200
+setblock ~ ~ ~ command_block{Command:"gamerule advance_time false"}
+say Hello
+say Hello World!
+tellraw @a "Hello!"
+title @a title "Hello!"
+give @p minecraft:diamond 1
+summon minecraft:pig ~ ~1 ~
+kill @e[type=item]
+tp @p ~ ~5 ~
+effect give @a speed 30 0
+setblock ~ ~ ~ minecraft:stone
+fill ~ ~ ~ ~5 ~5 ~5 minecraft:stone
+gamemode creative @p
+weather clear
+scoreboard players add @a points 1
+tag @e[limit=1] add my_tag
+playsound entity.experience_orb.pickup master @a ~ ~ ~ 1 1
+particle flame ~ ~1 ~ 0.3 0.3 0.3 0 10
+attribute @p max_health base set 20
+damage @p 1 generic
+ride @p mount @e[type=pig,limit=1,sort=nearest]
