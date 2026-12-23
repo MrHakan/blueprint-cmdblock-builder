@@ -82,6 +82,8 @@ export function fit(kind, el, v) {
     const o = { ...r }; if (/^#/.test(o.color || '') && !v.since('1.16')) { o.color = nearest(o.color); note('Before 1.16 there are only the 16 named colours, so the closest one is used.'); }
     if (o.click?.action === 'copy_to_clipboard' && !v.since('1.15')) { delete o.click; note('Copying to the clipboard needs 1.15 or newer.'); } return o;
   }));
+  // an empty row before 1.20.3: something small and dark, because no old font has a letter without ink
+  const dot = (seen) => { note('Before 1.20.3 an empty row shows a faint dot.'); const d = [...'.,\'`·:;~-^'].find((c) => !seen.has(c)) || '.'; seen.add(d); return [T(d, { color: 'black' })]; };
   const bare = (runs) => runs.map((r) => ({ t: r.t })), e = structuredClone(el); for (const k of Object.keys(K.texts)) if (Array.isArray(e[k])) e[k] = fix(e[k]);
   switch (kind) {
     case 'sidebar': {
@@ -90,7 +92,21 @@ export function fit(kind, el, v) {
       if (!v.brigadier) {
         const max = v.since('1.8') ? 40 : 16, seen = new Set(); if (e.title.some((r) => r.color || STYLES.some((s) => r[s]))) note('Before 1.13 the heading has no colours.');
         const head = textOf(e.title); if (head.length > 32) note('Before 1.13 the heading can have 32 characters.'); e.title = [T(head.slice(0, 32))];
-        rows = rows.map((r) => { const col = r.find((x) => x.color && x.t.trim())?.color; if (r.some((x) => (x.color || '') !== (r[0].color || '') || STYLES.some((s) => x[s]))) note('Before 1.13 each row has one colour and no bold or italic.'); let t = textOf(r); if (t.length > max) { t = t.slice(0, max); note(`In ${v.id} a row can have ${max} characters.`); } while (seen.has(t)) t = t.length < max ? `${t} ` : t.slice(1); seen.add(t); return [T(t || ' ', col ? { color: col } : {})]; });
+        rows = rows.map((r) => {
+          const col = r.find((x) => x.color && x.t.trim())?.color; if (r.some((x) => (x.color || '') !== (r[0].color || '') || STYLES.some((s) => x[s]))) note('Before 1.13 each row has one colour and no bold or italic.');
+          let t = textOf(r).trimEnd(); if (!t) return dot(seen); if (/ /.test(t)) note('Before 1.13 a row cannot have spaces in it, so they become _.'); t = t.replace(/ /g, '_'); if (t.length > max) { t = t.slice(0, max); note(`In ${v.id} a row can have ${max} characters.`); }
+          for (let k = 2; seen.has(t); k++) t = `${t.slice(0, max - 1 - String(k).length).replace(/_\d*$/, '')}_${k}`; seen.add(t); return [T(t, col ? { color: col } : {})];
+        });
+      } else if (!v.since('1.20.3')) {
+        // Every row needs a name the game can print. One of its own words does that job, and the rest stands around it.
+        const seen = new Set(); e.names = [];
+        rows = rows.map((r) => {
+          if (!textOf(r).trim()) { const d = dot(seen); e.names.push([[], d[0], []]); return d; }
+          let best = null; r.forEach((x, i) => { const lossy = STYLES.some((k) => x[k]) || /^#/.test(x.color || '') ? 1 : 0; for (const m of x.t.matchAll(/[^ \t]+/g)) for (let from = 0; from < Math.min(m[0].length, 12); from++) for (const to of new Set([Math.min(m[0].length, from + 40), from + 1])) { const w = m[0].slice(from, to), cost = lossy * 100 + from * 3 + (m[0].length - to) * 3; if (/^[@#*]/.test(w) || seen.has(w) || (best && best.cost <= cost)) continue; best = { cost, lossy, i, w, at: m.index + from }; } });
+          if (!best) { const d = dot(seen); note('One row is too much like another one, so it is left out.'); e.names.push([[], d[0], []]); return d; }
+          if (best.lossy) note('Before 1.20.3 one word in each row can only have a named colour.'); seen.add(best.w); const x = r[best.i], { t, ...look } = x, word = T(best.w, x.color ? { color: nearest(x.color) } : {}), pre = tidy([...r.slice(0, best.i), { ...look, t: t.slice(0, best.at) }]), post = tidy([{ ...look, t: t.slice(best.at + best.w.length) }, ...r.slice(best.i + 1)]);
+          e.names.push([pre, word, post]); return [...pre, word, ...post];
+        });
       }
       e.rows = rows; break;
     }
@@ -119,10 +135,9 @@ export function commandsFor(kind, source, v, game, tables) {
       e.rows.forEach((r, i) => {
         const score = N - i;
         if (v.since('1.20.3')) out.push(`scoreboard players set line${i + 1} ${o} ${score}`, `scoreboard players display name line${i + 1} ${o} ${t(r)}`);
-        // Every row needs a name of its own. Blank letters give it one that nobody sees; the text is the team's prefix.
-        else if (v.brigadier) { const blank = '\u2800'.repeat(i + 1), team = `${o}_${i + 1}`; out.push(`team add ${team}`, `team modify ${team} prefix ${t(r)}`, `team join ${team} ${blank}`, `scoreboard players set ${blank} ${o} ${score}`); }
-        // Older still, the row is the name itself. It must not have ordinary spaces in it.
-        else { const row = textOf(r).replace(/ /g, '\u00a0'), team = `${o}_${i + 1}`; if (r[0].color) out.push(`scoreboard teams add ${team}`, `scoreboard teams option ${team} color ${r[0].color}`, `scoreboard teams join ${team} ${row}`); out.push(`scoreboard players set ${row} ${o} ${score}`); if (/^[@#*]/.test(row)) notes.push(`In ${v.id} a row cannot start with ${row[0]}.`); }
+        else if (v.brigadier) { const [pre, word, post] = e.names[i], team = `${o}_${i + 1}`; out.push(`team add ${team}`); if (word.color) out.push(`team modify ${team} color ${word.color}`); if (pre.length) out.push(`team modify ${team} prefix ${t(pre)}`); if (post.length) out.push(`team modify ${team} suffix ${t(post)}`); out.push(`team join ${team} ${word.t}`, `scoreboard players set ${word.t} ${o} ${score}`); }
+        // Older still, the row is the name itself.
+        else { const row = textOf(r), team = `${o}_${i + 1}`; if (r[0].color) out.push(`scoreboard teams add ${team}`, `scoreboard teams option ${team} color ${r[0].color}`, `scoreboard teams join ${team} ${row}`); out.push(`scoreboard players set ${row} ${o} ${score}`); if (/^[@#*]/.test(row)) notes.push(`In ${v.id} a row cannot start with ${row[0]}.`); }
       });
       break;
     }
