@@ -4,7 +4,8 @@ import { oneCommand } from '../../core/onecommand.js';
 import { layout, blockSpec } from '../../core/layout.js';
 
 const script = (t, v) => `say ${t}:chat-first
-${v.since('1.12') ? '' : ''}# Setup
+
+# Setup
 say ${t}:setup "quoted" 1
 say ${t}:setup 2
 say ${t}:setup 3
@@ -23,10 +24,7 @@ ${v.chains ? `[CCA] say ${t}:loop cond\ntestfor-never\n[CCA] say ${t}:MUST-NOT-R
 [button] say ${t}:pressed
 say ${t}:pressed-last
 
-# Manual
-[red_wool] say ${t}:wool-pad
-
-# In chat
+${v.since('1.8') ? `# Manual\n[red_wool] say ${t}:wool-pad\n\n` : ''}# In chat
 say ${t}:chat-last
 `;
 
@@ -45,19 +43,18 @@ export function scenarios(v, { limit } = {}) {
 }
 
 /** What the log must and must not contain once a scenario has run, been pressed, and been padded. */
-export function judge(log, tag, v) {
+export function judge(log, tag, v, { chat = true } = {}) {
   const said = log.map((l) => l.match(new RegExp(`\\] ${tag}:(.*)$`))?.[1]?.trim()).filter(Boolean);
   const count = (s) => said.filter((x) => x === s).length, at = (s) => said.indexOf(s);
   const bad = [];
   const once = (s) => { if (count(s) !== 1) bad.push(`"${s}" ran ${count(s)}×, expected once`); };
-  once('chat-first'); once('chat-last');
+  if (chat) { once('chat-first'); once('chat-last'); }
   once('setup "quoted" 1'); for (let i = 2; i <= 7; i++) once(`setup ${i}`);
   for (let i = 3; i <= 7; i++) if (at(`setup ${i}`) < at(`setup ${i - 1}`)) bad.push(`setup ${i} ran out of order`);
   if (count('loop A') < 5) bad.push(`the loop ran ${count('loop A')}×`);
   if (Math.abs(count('loop A') - count('loop cond')) > 1) bad.push(`loop A ${count('loop A')}× but loop cond ${count('loop cond')}×`);
   if (count('MUST-NOT-RUN')) bad.push('a conditional block ran after a failure');
-  once('pressed'); once('pressed-last'); once('wool-pad');
-  void v;
+  once('pressed'); once('pressed-last'); if (v.since('1.8')) once('wool-pad');
   return { bad, said };
 }
 

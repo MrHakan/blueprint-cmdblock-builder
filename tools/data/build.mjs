@@ -167,5 +167,7 @@ write('registries.json', registries);
 write('states.json', { shapes, blocks: states });
 write('components.json', { values, items: comp });
 write('flattening.json', { ...legacy.flattening, entities: legacy.renamed1_11 });
+const pics = (dir) => fs.readdirSync(path.join(here, '../../assets', dir)).filter((f) => f.endsWith('.png')).map((f) => f.slice(0, -4)).sort();
+write('icons.json', [...pics('minecraft-id'), ...pics('effects')]);
 console.log(`${releases.length} releases (${releases[0].id} to ${releases.at(-1).id}), ${pool.length} command nodes, ${parsers.length} argument types, ${(total / 1024).toFixed(0)} kB gzipped in total`);
 if (process.argv.includes('--verbose')) console.log([...unknown].join('\n'));

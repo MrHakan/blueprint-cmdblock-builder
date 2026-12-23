@@ -3,7 +3,7 @@ import { Reader, ParseError, PARSERS, nearest } from './args.js';
 
 export class CommandSet {
   constructor(raw, registries, states, timeline) {
-    Object.assign(this, { raw, reg: registries, states, timeline });
+    Object.assign(this, { raw, reg: registries, states, timeline, seen: new Map() });
   }
   root(v) { return this.raw.pool[this.raw.trees[v.index]]; }
   names(v) { return Object.keys(this.root(v).c || {}); }
@@ -19,6 +19,15 @@ export class CommandSet {
    * @returns {{ok:boolean, tokens:[string,number,number][], problems:{start,end,message,severity,...}[]}}
    */
   check(text, v, names) {
+    // the same lines are checked over and over: once per keystroke, and in every version for the scale
+    const key = `${v.index} ${text}`, known = this.seen.get(key);
+    if (known) return known;
+    const out = this.examine(text, v, names);
+    if (this.seen.size > 60000) this.seen.clear();
+    this.seen.set(key, out);
+    return out;
+  }
+  examine(text, v, names) {
     const run = new Run(this, text, v, names);
     const start = text.startsWith('/') ? 1 : 0;
     const out = run.command(start);

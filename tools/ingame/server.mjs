@@ -19,13 +19,12 @@ export function jarFor(id) {
 }
 
 export class Server {
-  constructor(id, { java = 'java', eula = false } = {}) {
+  constructor(id, { java = 'java', eula = false, flat = 'FLAT' } = {}) {
     this.id = id; this.log = [];
     const cwd = path.resolve(WORK, id);
     fs.rmSync(cwd, { recursive: true, force: true });
     fs.mkdirSync(cwd, { recursive: true });
-    const flat = 'level-type=FLAT\nlevel-type=flat\n';
-    fs.writeFileSync(path.join(cwd, 'server.properties'), `${flat}online-mode=false\nenable-command-block=true\nspawn-protection=0\nspawn-monsters=false\nspawn-animals=false\nspawn-npcs=false\ngenerate-structures=false\nview-distance=4\nmax-tick-time=-1\nserver-port=${25600 + Math.floor(Math.random() * 300)}\nallow-nether=false\n`);
+    fs.writeFileSync(path.join(cwd, 'server.properties'), `level-type=${flat}\nonline-mode=false\nenable-command-block=true\nspawn-protection=0\nspawn-monsters=false\nspawn-animals=false\nspawn-npcs=false\ngenerate-structures=false\nview-distance=4\nmax-tick-time=-1\nserver-port=${25600 + Math.floor(Math.random() * 300)}\nallow-nether=false\n`);
     // Only written when the person running this passed --accept-eula. See https://aka.ms/MinecraftEULA
     if (eula) fs.writeFileSync(path.join(cwd, 'eula.txt'), 'eula=true\n');
     this.proc = spawn(java, ['-Xmx1500M', '-Djava.awt.headless=true', '-jar', jarFor(id), 'nogui'], { cwd });

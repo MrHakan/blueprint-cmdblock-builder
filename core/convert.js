@@ -428,6 +428,9 @@ function components(src) {
 }
 function uuidFor(s) { let h = [0x811c9dc5, 0x01000193, 0x9e3779b9, 0x7f4a7c15]; for (const c of s) h = h.map((x, i) => Math.imul(x ^ (c.charCodeAt(0) + i), 0x01000193) >>> 0); const x = h.map((n) => n.toString(16).padStart(8, '0')).join(''); return `${x.slice(0, 8)}-${x.slice(8, 12)}-4${x.slice(13, 16)}-a${x.slice(17, 20)}-${x.slice(20, 32)}`; }
 
+/** New /execute, selectors and block states have no dependable way back, so nothing is rewritten to before 1.13. */
+export const canConvert = (game, from, to) => to.index >= from.index || to.brigadier || !from.brigadier;
+
 /** Convert every command in a script, leaving headings, comments, spacing and modifiers as they are. */
 export async function convertScript(text, game, from, to) {
   const conv = new Converter(game, await loadConversion(), from, to), doc = parseScript(text), lines = text.replace(/\r/g, '').split('\n'), changes = [], left = [];

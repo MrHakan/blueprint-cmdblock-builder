@@ -1,6 +1,7 @@
 // Command syntax for 1.4.2 – 1.12.2, before the game had a machine-readable command tree.
 //
-// Each line is the game's own usage string (see `usage` in legacy.json) with a type written on every
+// Which commands exist was checked by asking real 1.4.7, 1.5.2, 1.6.x and 1.7.2 servers. The syntax of
+// each line is the game's own usage string (see `usage` in legacy.json) with a type written on every
 // argument, so it can be turned into the same kind of tree that 1.13+ publishes.
 //
 //   <name:type>   required       [name:type]   optional
@@ -30,15 +31,15 @@ export const LEGACY_GRAMMAR = [
   V('1.4.2-1.12.2', 'spawnpoint [player:player] [pos:pos]'),
   V('1.7.2-1.12.2', 'setworldspawn [pos:pos]'),
   V('1.4.4-1.12.2', 'enchant <player:player> <enchantment:enchantment> [level:int]'),
-  V('1.6.1-1.7.10', 'effect <player:player> clear', 'effect <player:player> <effect:effect> [seconds:int] [amplifier:int]'),
+  V('1.5.1-1.7.10', 'effect <player:player> clear', 'effect <player:player> <effect:effect> [seconds:int] [amplifier:int]'),
   V('1.8-1.12.2', 'effect <player:entity> clear', 'effect <player:entity> <effect:effect> [seconds:int] [amplifier:int] [hideParticles:bool]'),
-  V('1.6.1-1.7.10', 'kill'),
+  V('1.4.2-1.7.10', 'kill'),
   V('1.8-1.12.2', 'kill [target:entity]'),
   V('1.6.1-1.12.2', 'spreadplayers <x:coord> <z:coord> <spreadDistance:number> <maxRange:number> <respectTeams:bool> <targets:greedy>'),
   V('1.6.1-1.8.9', 'playsound <sound:word> <player:player> [pos:pos] [volume:number] [pitch:number] [minimumVolume:number]'),
   V('1.9-1.12.2', 'playsound <sound:word> master|music|record|weather|block|hostile|neutral|player|ambient|voice <player:player> [pos:pos] [volume:number] [pitch:number] [minimumVolume:number]'),
   V('1.9.3-1.12.2', 'stopsound <player:player> [source:word] [sound:word]'),
-  V('1.4.2-1.7.10', 'testfor <player:player>'),
+  V('1.5.1-1.7.10', 'testfor <player:player>'),
   V('1.8-1.12.2', 'testfor <player:entity> [dataTag:nbt]'),
   V('1.7.2-1.12.2', 'tellraw <player:player> <message:json>'),
   V('1.8-1.10.2', 'title <player:player> title|subtitle <text:json>'),

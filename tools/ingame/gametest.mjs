@@ -9,13 +9,16 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { loadGame } from '../../core/index.js';
 import { quote } from '../../core/snbt.js';
+import { structureFile, functionFiles } from '../../core/files.js';
+import { oneCommand } from '../../core/onecommand.js';
+import { parseScript } from '../../core/script.js';
 import { setblock } from '../../core/layout.js';
 import { jarFor } from './server.mjs';
 import { scenarios, judge, blockChecks } from './scenarios.mjs';
 
 const G = await loadGame();
 
-function writePack(dir, v, list) {
+async function writePack(dir, v, list) {
   const fn = path.join(dir, 'data/bp/function'), tag = path.join(dir, 'data/minecraft/tags/function'), test = path.join(dir, 'data/bp/test_instance');
   for (const d of [fn, tag, test]) fs.mkdirSync(d, { recursive: true });
   fs.writeFileSync(path.join(dir, 'pack.mcmeta'), JSON.stringify({ pack: v.packRange ? { description: 'bp', min_format: [v.pack, v.packMinor || 0], max_format: [v.pack, v.packMinor || 0] } : { description: 'bp', pack_format: v.pack } }));
@@ -40,6 +43,21 @@ function writePack(dir, v, list) {
     check.push(`execute if block ${o.x} ${o.y} ${o.z} air if block ${o.x} ${o.y + 1} ${o.z} air if block ${o.x} ${o.y + 2} ${o.z} air if block ${o.x} ${o.y + 3} ${o.z} air run say ${sc.tag}:block tower ok`);
     check.push(`execute positioned ${o.x} ${o.y} ${o.z} if entity @e[distance=..20] run say ${sc.tag}:block leftovers`);
   });
+  // the same build as a structure file, placed by the game itself
+  const first = list[0], s = { x: 1000, y: 100, z: 1060 }, file = path.join(dir, 'data/bp/structure');
+  fs.mkdirSync(file, { recursive: true });
+  fs.writeFileSync(path.join(file, 'build.nbt'), await structureFile(first.doc, v, first.opt));
+  start.push(`forceload add ${s.x - 20} ${s.z - 20} ${s.x + 20} ${s.z + 20}`, 'schedule function bp:place 20t');
+  fs.writeFileSync(path.join(fn, 'place.mcfunction'), `place template bp:build ${s.x + first.plan.min.x} ${s.y + first.plan.min.y} ${s.z + first.plan.min.z}\n`);
+  first.structure = blockChecks(first, v, s, 'structure:block');
+  check.push(...first.structure.map((c) => c.command));
+  // a spawn egg holds a falling command block; drop that block the way the egg would
+  const egg = oneCommand(parseScript('# Setup\nsay egg:hatched'), v, { egg: 'bat_spawn_egg' }).parts[0].text, inside = egg.slice(egg.indexOf('entity_data=') + 12, -1);
+  start.push('forceload add 1060 1060', 'fill 1050 99 1050 1070 99 1070 stone', `summon falling_block 1060 103 1060 ${inside}`, `execute positioned 1060 103 1065 run ${egg.replace('@p', '@a')}`);
+  // and the data pack, as a pack of its own
+  const pack = functionFiles(parseScript('# Setup\nsay pack:loaded\n\n# Controller\nkill @e[type=egg,name=nobody]\n[CCA] say pack:MUST-NOT-RUN\nsay pack:ticked\n[CCA] say pack:after\n'), v, { name: 'exported' });
+  for (const [name, text] of Object.entries(pack.files)) { const to = path.join(dir, '../exported', name); fs.mkdirSync(path.dirname(to), { recursive: true }); fs.writeFileSync(to, text); }
+
   // a real press lasts a moment; put the button back so it can be checked again
   fs.writeFileSync(path.join(fn, 'start.mcfunction'), `gamerule ${v.since('1.21.11') ? 'spawn_mobs' : 'doMobSpawning'} false\n${start.join('\n')}\nschedule function bp:press 200t\nschedule function bp:check 190t\n`);
   fs.writeFileSync(path.join(fn, 'press.mcfunction'), `${press.join('\n')}\n`);
@@ -51,7 +69,7 @@ async function run(id) {
   const v = G.timeline.get(id), list = scenarios(v);
   const work = path.resolve(process.env.BP_SERVERS || '.cache/servers', `gametest-${id}`);
   fs.rmSync(work, { recursive: true, force: true });
-  writePack(path.join(work, 'packs/bp'), v, list);
+  await writePack(path.join(work, 'packs/bp'), v, list);
   const log = [];
   await new Promise((resolve, reject) => {
     const p = spawn(process.env.JAVA || 'java', ['-Xmx2G', '-DbundlerMainClass=net.minecraft.gametest.Main', '-jar', jarFor(id), '--packs', path.join(work, 'packs'), '--tests', 'bp:*', '--universe', path.join(work, 'world')], { cwd: work });
@@ -73,6 +91,14 @@ async function run(id) {
     if (bad.length) failed++;
     console.log(`${bad.length ? 'FAIL' : ' ok '} ${id.padEnd(8)} ${sc.tag.padEnd(12)} ${sc.checks.length} blocks, ${sc.occ.parts.length} part${sc.occ.parts.length > 1 ? 's' : ''}, ${sc.occ.length} characters${bad.map((b) => `\n       ${b}`).join('')}`);
   }
+  const said = (re) => log.filter((l) => re.test(l)).length;
+  if (process.env.VERBOSE) console.log(log.filter((l) => /structure|template/i.test(l)).slice(0, 8).join('\n'));
+  const extra = [
+    ['structure', list[0].structure.every((c) => said(new RegExp(`\\] structure:block ${c.n} ok`)))],
+    ['data pack', said(/\] pack:loaded/) === 1 && said(/\] pack:ticked/) > 100 && Math.abs(said(/\] pack:after/) - said(/\] pack:ticked/)) < 2 && !said(/\] pack:MUST-NOT-RUN/)],
+    ['spawn egg', said(/\] egg:hatched/) === 1],
+  ];
+  for (const [name, fine] of extra) { if (!fine) failed++; console.log(`${fine ? ' ok ' : 'FAIL'} ${id.padEnd(8)} ${name}`); }
   return failed;
 }
 

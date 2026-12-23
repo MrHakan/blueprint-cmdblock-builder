@@ -65,3 +65,10 @@ test('offers a fix for slips', () => {
   assert.equal(p.replace, 'say');
   assert.equal(game.commands.check('give @p diamnd', V('26.4.1')).problems[0].near, 'diamond');
 });
+
+test('old commands arrive when real servers of the time say they do', () => {
+  assert.ok(ok('kill', '1.4.7'));
+  assert.ok(!ok('testfor @p', '1.4.7')); assert.ok(ok('testfor @p', '1.5.2'));
+  assert.ok(ok('effect @p 1 30 2', '1.5.2')); assert.ok(!ok('effect @p 1 30 2', '1.4.7'));
+  assert.ok(!ok('spreadplayers 0 0 5 50 false @a', '1.5.2')); assert.ok(ok('spreadplayers 0 0 5 50 false @a', '1.6.4'));
+});

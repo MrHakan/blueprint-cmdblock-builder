@@ -1,6 +1,6 @@
 // Everything the build can be saved as, other than the one-command.
-import { layout, blockSpec, setblock, rel } from './layout.js';
-import { parseValue, Reader, stringify } from './snbt.js';
+import { layout, blockSpec, setblock } from './layout.js';
+import { parseValue, Reader } from './snbt.js';
 import { T, encode, gzip } from './nbt.js';
 import { zip } from './zip.js';
 
@@ -93,11 +93,11 @@ function oldStates(b, spec) {
 
 /** A structure block file (.nbt). */
 export async function structureFile(doc, v, opt) {
-  const plan = layout(doc, v, opt), palette = [], keys = new Map();
+  const plan = layout(doc, v, opt), palette = [], keys = new Map(), [NAME, PROPS] = v.blockState === 'id' ? ['id', 'properties'] : ['Name', 'Properties'];
   const blocks = plan.blocks.map((b) => {
     const spec = blockSpec(b, v), props = v.states ? spec.states : oldStates(b, spec);
     const key = JSON.stringify([spec.id, props]);
-    if (!keys.has(key)) { keys.set(key, palette.length); palette.push(T.compound({ Name: T.string(`minecraft:${spec.id}`), ...(Object.keys(props).length ? { Properties: T.compound(Object.fromEntries(Object.entries(props).map(([k, x]) => [k, T.string(x)]))) } : {}) })); }
+    if (!keys.has(key)) { keys.set(key, palette.length); palette.push(T.compound({ [NAME]: T.string(`minecraft:${spec.id}`), ...(Object.keys(props).length ? { [PROPS]: T.compound(Object.fromEntries(Object.entries(props).map(([k, x]) => [k, T.string(x)]))) } : {}) })); }
     return T.compound({ state: T.int(keys.get(key)), pos: T.list('int', ['x', 'y', 'z'].map((a) => T.int(b[a] - plan.min[a]))), nbt: entityTag(b, v, { id: T.string(tileId(b, v)) }) || undefined });
   });
   const root = T.compound({ DataVersion: T.int(v.data), size: T.list('int', ['x', 'y', 'z'].map((a) => T.int(plan.size[a]))), palette: T.list('compound', palette), blocks: T.list('compound', blocks), entities: T.list('compound', []), ...(v.states ? {} : { version: T.int(1), author: T.string('?') }) });
@@ -133,4 +133,3 @@ export async function schematicFile(doc, v, opt) {
     TileEntities: T.list('compound', plan.blocks.map((b) => { const [x, y, z] = pos(b); return entityTag(b, v, { id: T.string(tileId(b, v)), x: T.int(x), y: T.int(y), z: T.int(z) }); }).filter(Boolean)),
   }), 'Schematic'));
 }
-void stringify; void rel;
