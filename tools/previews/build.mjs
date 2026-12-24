@@ -106,7 +106,12 @@ for (const list of Object.values(items)) for (const p of list) if (p.special !==
 // ---------------------------------------------------------------- shapes drawn by code: entities and special blocks
 const skins = new Set();
 const shape = (s) => ({ m: s.m.filter((m) => m.v.length).map((m) => { const t = m.t ? m.t.replace(/^textures\/|\.png$/g, '') : ''; if (t) skins.add(t); const o = { t, v: m.v }; if (m.c !== undefined) o.c = m.c; if (m.b) o.b = 1; if (m.g) o.g = 1; return o; }), ...(s.blocks ? { blocks: s.blocks } : {}) });
-const entities = Object.fromEntries(Object.entries(dump.entities).map(([k, s]) => [k, shape(s)])), shapes = dump.shapes.map(shape);
+const entities = Object.fromEntries(Object.entries(dump.entities).filter(([k]) => !k.includes('@')).map(([k, s]) => [k, shape(s)])), shapes = dump.shapes.map(shape);
+// how they hold themselves: only the corners move, so only the corners are kept, in 1/500 of a block
+const poses = {}, single = (m) => { const u = new Set(); for (let i = 3; i < m.v.length; i += 5) u.add(m.v[i]); return u.size > 1 || !m.t; };
+for (const [k, s] of Object.entries(dump.entities)) { const [id, name] = k.split('@'); if (!name) continue; const group = name.replace(/\d+$/, ''), p = (poses[id] ??= {}), at = Number(name.slice(group.length)) || 0; (p[group] ??= [])[at] = s.m.filter((m) => m.v.length).map((m) => ({ ...m, t: m.t || '' })).filter(single).map((m) => m.v.filter((x, i) => i % 5 < 3).map((x) => Math.round(x * 500))); if (s.hand) (p.hand ??= {})[name] = s.hand; }
+fs.rmSync(path.join(out3, 'pose'), { recursive: true, force: true }); fs.mkdirSync(path.join(out3, 'pose'), { recursive: true });
+for (const [id, p] of Object.entries(poses)) { const base = dump.entities[id].m.filter((m) => m.v.length).filter((m) => single({ ...m, t: m.t || '' })); for (const [n, list] of Object.entries(p)) if (n !== 'hand') for (const one of list) if (one.length !== base.length || one.some((v, i) => v.length !== (base[i].v.length / 5) * 3)) throw new Error(`${id} ${n} is drawn in another way than when it stands still`); write(path.join(out3, 'pose', `${id}.json`), p); }
 for (const s of Object.values(entities)) { s.m = s.m.filter((m) => { const u = new Set(); for (let i = 3; i < m.v.length; i += 5) u.add(m.v[i]); return u.size > 1 || !m.t; }); }
 const pack = (s) => { for (const m of s.m) m.v = m.v.map((x, i) => (i % 5 < 3 ? Math.round(x * 1000) : Math.round(x * 4096))); return s; };
 Object.values(entities).forEach(pack); shapes.forEach(pack);
@@ -120,7 +125,7 @@ console.log(skins.size, 'skins', (bytes / 1024).toFixed(0), 'kB;', sheet.length,
 const GUI = path.join(A, 'textures/gui'), hud = [], put = (name, file, cut) => { const im = readPng(fs.readFileSync(file)); hud.push({ name, im, x: 0, y: 0, w: im.w, h: im.h, ...cut }); };
 for (const c of ['pink', 'blue', 'red', 'green', 'yellow', 'purple', 'white']) for (const p of ['background', 'progress']) put(`bar/${c}_${p}`, path.join(GUI, `sprites/boss_bar/${c}_${p}.png`));
 for (const n of [6, 10, 12, 20]) for (const p of ['background', 'progress']) put(`bar/notched_${n}_${p}`, path.join(GUI, `sprites/boss_bar/notched_${n}_${p}.png`));
-for (const n of ['hotbar', 'hotbar_selection', 'crosshair', 'experience_bar_background', 'food_empty', 'food_full', 'heart/container', 'heart/full']) put(n, path.join(GUI, `sprites/hud/${n}.png`));
+for (const n of ['hotbar', 'hotbar_selection', 'crosshair', 'experience_bar_background', 'food_empty', 'food_full', 'food_half', 'heart/container', 'heart/full', 'heart/half', 'heart/absorbing_full', 'heart/absorbing_half', 'heart/frozen_full', 'heart/frozen_half', 'air', 'air_bursting', 'armor_empty', 'armor_half', 'armor_full', 'locator_bar_background', 'locator_bar_dot/default_0', 'locator_bar_dot/default_1', 'crosshair_attack_indicator_background', 'crosshair_attack_indicator_progress', 'experience_bar_progress']) put(n, path.join(GUI, `sprites/hud/${n}.png`));
 for (const n of ['background', 'frame']) put(`tooltip/${n}`, path.join(GUI, `sprites/tooltip/${n}.png`));
 for (const f of fs.readdirSync(path.join(GUI, 'signs'))) put(`sign/${f.slice(0, -4)}`, path.join(GUI, 'signs', f));
 put('book', path.join(GUI, 'book.png'), { w: 192, h: 192 });

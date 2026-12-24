@@ -102,6 +102,8 @@ releases.forEach(({ id }, i) => {
     for (const reg of REGISTRIES) {
       let list = r[reg] ?? (reg === 'worldgen/biome' ? r.biome : reg === 'worldgen/structure' ? r['worldgen/configured_structure_feature'] ?? r['worldgen/structure_feature'] ?? r.structure_feature : undefined);
       if (!list) { unknown.add(`${reg} missing in ${id}`); continue; }
+      // the collected reports leave structures out of 1.21 and 1.21.1. The jars have the same ones as 1.21.2
+      if (!list.length && /structure$/.test(reg) && /^1\.21(\.1)?$/.test(id)) list = read('1.21.2', 'registries')[reg];
       if (reg === 'advancement') list = list.filter((x) => !x.startsWith('recipes/'));
       const refused = new Set((EXPERIMENTS[id]?.[reg] || '').split(' '));
       for (const x of list) if (!refused.has(bare(x))) add(reg, bare(x), i);

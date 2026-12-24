@@ -15,7 +15,7 @@ Write them as text or as a graph, watch them take shape in 3D, and take them int
 - **Rewriting.** Paste a 1.8 script into 26.4.1 and press *Rewrite*. `/execute`, selectors, data values, enchantment numbers, item NBT, JSON text, game rules and more are brought up to date, and you see every change with its reason.
 - **Graph.** The same build as connected cards. A card says what should happen and is written in each version's own syntax, so one graph works for 1.8 and for today.
 - **Screen.** Type and colour titles, action bars, boss bars, scoreboards, chat messages, signs, items and books right on a picture of the game. One click puts them into the script or the graph, and they open again from there. The preview shows what the chosen version can really do.
-- **Codex.** Look up any item, block, entity, effect, game rule, sound or command: which versions have it, its block states or default components, and how to write it. Blocks, items, mobs, biomes and structures turn in 3D, and clicking a block state changes both the model and the command.
+- **Codex.** Look up any item, block, entity, effect, game rule, sound or command: which versions have it, its block states or default components, and how to write it. Blocks, items, mobs, biomes and structures turn in 3D, and clicking a block state changes both the model and the command. Every particle, game rule and attribute is explained and has a small animated scene. Change the value and watch what it does; the command changes with it.
 - **Sharing.** A link holds the whole build. There is no server and nothing is uploaded.
 
 ### How it gets built in each era
@@ -80,6 +80,9 @@ Everything is taken from Minecraft 26.4.1 itself, once, by the tools in `tools/p
 - Blocks and items use the game's model files and textures.
 - Mobs, chests, banners and the like have no model files. `Dump.java` starts the game's own renderers without a window and writes down the shapes they draw.
 - Biomes and structures are real: a server grew the world and placed the structures, and a piece of it was cut out.
+- Particles move as in the game. `DumpMotion.java` runs the command shown in the codex with the game's own particle code and writes down every picture it draws. Walking, sneaking and hitting are recorded the same way.
+
+What happens in the animated scenes is written by hand in `core/book/`, after reading what the game does. Falls, jumps, armor and explosions use its numbers. Some things are shortened so that a scene fits into a few seconds: crops grow faster, and long distances are written next to a player instead of walked.
 
 Older names lead to today's model, so `wool 14` in 1.12 shows red wool. Looks that changed over the years, such as the textures before 1.14, are not kept: every version shows today's.
 
@@ -95,6 +98,7 @@ npm test
 | Folder | What is in it |
 | --- | --- |
 | `core/` | The engine. No browser needed: versions, command checking, layout, exports, converting, graph |
+| `core/book/` | What every particle, game rule and attribute does, and the scenes that show it |
 | `ui/`, `styles/` | The page |
 | `data/` | Command trees, registries, block states and components for all versions. Generated, about 170 kB compressed |
 | `tools/data/` | Makes `data/` from Mojang's reports |
@@ -122,6 +126,7 @@ node tools/ingame/towers.mjs 1.12.2          # one-commands of many sizes on clu
 node tools/ingame/logictest.mjs 1.20.4       # random graphs: does the game do what the cards say?
 node tools/ingame/picktest.mjs 1.8.9         # does Execute as keep its targets?
 node tools/ingame/screentest.mjs 1.16.5      # does the game take what the Screen page writes?
+node tools/ingame/booktest.mjs 1.21.4        # does it take the commands for particles, rules and attributes?
 ```
 
 `gametest` and `verdicts` use the test server that ships with 1.21.5 and newer. The others run an ordinary server, and work for older versions too. From 1.7.10 on you have to agree to the [Minecraft EULA](https://aka.ms/MinecraftEULA) by adding `--accept-eula`. Each version needs the Java it was made for on your `PATH`, or in `JAVA`.
@@ -134,6 +139,9 @@ You need the client jar of the newest version with its libraries, Java 25, and a
 node tools/previews/build.mjs <unpacked client jar> --specials special.json
 java -cp "client.jar:libs/*" tools/previews/Dump.java dump.json special.json
 node tools/previews/build.mjs <unpacked client jar> dump.json
+node tools/previews/motion.mjs recipes recipes.json
+java -cp "client.jar:libs/*" tools/previews/DumpMotion.java recipes.json motion.json <unpacked client jar>/assets/minecraft
+node tools/previews/motion.mjs build <unpacked client jar> motion.json
 node tools/previews/worlds.mjs --accept-eula biomes          # and again with: structures
 node tools/previews/scenes.mjs biomes <unpacked client jar>  # and again with: structures
 ```

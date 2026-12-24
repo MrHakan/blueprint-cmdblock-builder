@@ -72,3 +72,8 @@ test('old commands arrive when real servers of the time say they do', () => {
   assert.ok(ok('effect @p 1 30 2', '1.5.2')); assert.ok(!ok('effect @p 1 30 2', '1.4.7'));
   assert.ok(!ok('spreadplayers 0 0 5 50 false @a', '1.5.2')); assert.ok(ok('spreadplayers 0 0 5 50 false @a', '1.6.4'));
 });
+
+test('no registry is empty in one version and full in the ones around it', () => {
+  const all = game.timeline.all(); for (const reg of Object.keys(game.reg.maps)) { const n = all.map((v) => game.reg.list(reg, v.index).length), from = n.findIndex(Boolean), to = n.findLastIndex(Boolean); for (let i = from; i <= to; i++) assert.ok(n[i], `${reg} is empty in ${all[i].id}`); }
+  assert.ok(game.reg.list('worldgen/structure', V('1.21.1').index).includes('trial_chambers'));
+});
