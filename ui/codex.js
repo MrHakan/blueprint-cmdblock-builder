@@ -3,12 +3,15 @@ import { h, clear, icon, debounce } from './dom.js';
 import { loadFile, Components } from '../core/data.js';
 import { modernName, dataValues } from '../core/looks.js';
 import { readState } from '../core/model.js';
+import { Film, limits } from './stage.js';
+import { lookUp, nameNow } from '../core/book/index.js';
 import { Viewer, stock, blockMesh, itemMesh, entityMesh, pictureMesh, sceneMesh, hasBaby, UNSEEN, STAND_IN } from './viewer.js';
 
 const KINDS = [['command', 'Commands'], ['item', 'Items'], ['block', 'Blocks'], ['entity_type', 'Entities'], ['mob_effect', 'Effects'], ['enchantment', 'Enchantments'], ['attribute', 'Attributes'], ['game_rule', 'Game rules'], ['particle_type', 'Particles'], ['data_component_type', 'Components'], ['damage_type', 'Damage types'], ['potion', 'Potions'], ['worldgen/biome', 'Biomes'], ['worldgen/structure', 'Structures'], ['sound_event', 'Sounds'], ['tag/item', 'Item tags'], ['tag/block', 'Block tags'], ['tag/entity_type', 'Entity tags']];
 
 /** Kinds that look like something. The rest are only words. */
-const SEEN = new Set(['item', 'block', 'entity_type', 'mob_effect', 'potion', 'enchantment', 'worldgen/biome', 'worldgen/structure']);
+const SEEN = new Set(['item', 'block', 'entity_type', 'mob_effect', 'potion', 'enchantment', 'worldgen/biome', 'worldgen/structure', 'particle_type', 'game_rule', 'attribute']);
+const big = (x) => (typeof x === 'number' ? x.toLocaleString('en', { maximumFractionDigits: 4 }) : String(x));
 
 export class Codex {
   constructor(root, { game, tables, onUse, onVersion }) {
@@ -21,10 +24,11 @@ export class Codex {
     this.onlyText = h('span', {});
     root.append(h('div', { class: 'cbar' }, this.input, h('label', { class: 'check' }, this.filter, this.onlyText)), h('div', { class: 'cgrid' }, this.kinds, this.list, this.detail));
     this.canvas = h('canvas', { tabindex: '0', role: 'img', 'aria-label': '3D preview. Drag or use the arrow keys to turn it.' });
+    this.words = h('canvas', { class: 'words', 'aria-hidden': 'true' }); this.play = h('button', { class: 'play', hidden: true, onclick: () => { const f = this.viewer?.film; if (!f) return; f.playing = !f.playing; this.showPlay(); } });
     this.slice = h('input', { type: 'range', min: '1', 'aria-label': 'Show only the layers up to here', oninput: debounce(() => this.cutScene(), 40) });
     this.baby = h('input', { type: 'checkbox', onchange: () => this.preview() });
     this.hint = h('p', { class: 'shint' }); this.sliceRow = h('label', { class: 'cut', hidden: true }, h('span', {}, 'Cut off above'), this.slice); this.babyRow = h('label', { class: 'check', hidden: true }, this.baby, 'Baby');
-    this.stage = h('figure', { class: 'stage' }, this.canvas, h('span', { class: 'busy', hidden: true }), h('button', { class: 'grow', title: 'Bigger or smaller', 'aria-label': 'Bigger or smaller preview', onclick: () => root.classList.toggle('large') }, '⤢'), h('figcaption', {}, this.sliceRow, this.babyRow, this.hint));
+    this.stage = h('figure', { class: 'stage' }, this.canvas, this.words, h('span', { class: 'busy', hidden: true }), h('button', { class: 'grow', title: 'Bigger or smaller', 'aria-label': 'Bigger or smaller preview', onclick: () => root.classList.toggle('large') }, '⤢'), this.play, h('figcaption', {}, this.sliceRow, this.babyRow, this.hint));
     // commands behave like one more registry
     const T = game.commands.raw.trees, pool = game.commands.raw.pool, m = new Map();
     T.forEach((t, i) => { for (const c of Object.keys(pool[t].c)) { if (!m.has(c)) m.set(c, []); const r = m.get(c), l = r.at(-1); if (l && l[1] === i - 1) l[1] = i; else r.push([i, i]); } });
@@ -45,7 +49,7 @@ export class Codex {
     [...this.kinds.children].forEach((b) => { const n = counts.get(b.dataset.k).length; b.setAttribute('aria-pressed', String(b.dataset.k === this.kind)); b.lastChild.textContent = n.toLocaleString('en'); b.classList.toggle('none', !n); });
     const hits = counts.get(this.kind), n = this.game.timeline.list.length;
     clear(this.list,
-      hits.length ? hits.slice(0, this.limit).map(([id, r]) => h('button', { class: 'row1', 'aria-pressed': String(this.sel?.id === id && this.sel.kind === this.kind), onclick: () => { this.sel = { kind: this.kind, id, r }; this.state = {}; this.data = null; this.baby.checked = false; this.render(); } }, icon(this.kind, id), h('span', { class: 'id' }, id), h('span', { class: 'life', title: this.life(r) }, r.map(([a, b]) => h('i', { style: { left: `${(a / n) * 100}%`, width: `${((b - a + 1) / n) * 100}%` } })), h('u', { style: { left: `${((this.v.index + 0.5) / n) * 100}%` } })))) : h('p', { class: 'hint' }, this.only ? `Nothing in ${this.v.id} matches. Clear "Only what ${this.v.id} has" to search every version.` : 'Nothing matches in any version.'),
+      hits.length ? hits.slice(0, this.limit).map(([id, r]) => h('button', { class: 'row1', 'aria-pressed': String(this.sel?.id === id && this.sel.kind === this.kind), onclick: () => { this.sel = { kind: this.kind, id, r }; this.state = {}; this.data = null; this.value = undefined; this.baby.checked = false; this.render(); } }, icon(this.kind, id), h('span', { class: 'id' }, id), h('span', { class: 'life', title: this.life(r) }, r.map(([a, b]) => h('i', { style: { left: `${(a / n) * 100}%`, width: `${((b - a + 1) / n) * 100}%` } })), h('u', { style: { left: `${((this.v.index + 0.5) / n) * 100}%` } })))) : h('p', { class: 'hint' }, this.only ? `Nothing in ${this.v.id} matches. Clear "Only what ${this.v.id} has" to search every version.` : 'Nothing matches in any version.'),
       hits.length > this.limit && h('button', { class: 'more', onclick: () => { this.limit += 300; this.render(); } }, `Show more (${(hits.length - this.limit).toLocaleString('en')} left)`));
     this.show();
   }
@@ -56,7 +60,10 @@ export class Codex {
     if (!s) { clear(this.detail, h('p', { class: 'hint' }, 'Pick an entry to see when it was added, how to write it, and what it can do.')); return; }
     const { game, v } = this, has = s.r.some(([a, b]) => a <= v.index && v.index <= b);
     const base = [h('h3', {}, icon(s.kind, s.id), s.kind === 'command' ? `/${s.id}` : s.id), h('p', {}, this.life(s.r), has ? '' : h('span', { class: 'no' }, `. Not in ${v.id}. `), !has && h('button', { class: 'link', onclick: () => this.onVersion(this.closest(s.r)) }, `Go to ${game.timeline.list[this.closest(s.r)].id}`))];
-    const extra = [];
+    const extra = [], book = lookUp(s.kind, s.id, v), about = book && h('p', { class: 'what' }, book.text); if (book?.control && this.value === undefined) this.value = book.control.value;
+    if (book?.control) extra.push(this.dial(book, has));
+    const other = book?.name ? this.all(s.kind).filter(([x]) => x !== s.id && nameNow(s.kind, x) === book.name) : [];
+    if (other.length) base.push(h('p', { class: 'aka' }, 'Other names: ', other.map(([x, r], i) => [i ? ', ' : '', h('button', { class: 'link', title: this.life(r), onclick: () => { this.sel = { kind: s.kind, id: x, r }; this.value = undefined; this.render(); } }, x), ` (${this.life(r).toLowerCase()})`])));
     if (has && s.kind === 'command') {
       const u = game.commands.usage(s.id, v);
       extra.push(h('h4', {}, `How to write it in ${v.id}`), h('ul', { class: 'usage' }, u.map((l) => h('li', {}, h('code', {}, `/${l}`)))), h('button', { onclick: () => this.onUse(`${s.id} `) }, 'Add to the script'));
@@ -65,10 +72,10 @@ export class Codex {
     if (st && v.brigadier) extra.push(h('h4', {}, 'Block states'), h('dl', { class: 'kv' }, Object.entries(st).map(([k, vals]) => [h('dt', {}, k), h('dd', {}, vals.map((x, i) => h('button', { class: `val${i ? '' : ' def'}`, title: i ? '' : 'Default', 'aria-pressed': String((this.state[k] ?? vals[0]) === x), onclick: () => { this.state = { ...this.state, [k]: x }; if (!i) delete this.state[k]; this.show(); } }, x)))])));
     if (old.length > 1) extra.push(h('h4', {}, 'Data values'), h('div', { class: 'vals' }, old.map(([m, name]) => h('button', { class: 'val', title: `Called ${name} since 1.13`, 'aria-pressed': String((this.data ?? old[0][0]) === m), onclick: () => { this.data = m; this.show(); } }, `${m} `, h('span', {}, name.replace(/\[.*/, '').replace(/_/g, ' '))))));
     const chosen = st && v.brigadier ? Object.entries(this.state).map((e) => e.join('=')).join(',') : '';
-    const use = { item: `give @p ${s.id}${this.data ? ` 1 ${this.data}` : ''}`, 'worldgen/biome': v.since('1.19') ? `locate biome ${s.id}` : v.since('1.16') && `locatebiome ${s.id}`, 'worldgen/structure': v.since('1.19') ? `place structure ${s.id}` : v.since('1.11') && `locate ${s.id}`, block: v.setblock && `setblock ~ ~1 ~ ${s.id}${chosen ? `[${chosen}]` : this.data ? ` ${this.data}` : ''}`, entity_type: v.setblock && `summon ${s.id} ~ ~1 ~`, mob_effect: v.brigadier ? `effect give @p ${s.id} 30` : `effect @p ${s.id} 30`, game_rule: `gamerule ${s.id} `, particle_type: v.since('1.8') && `particle ${s.id} ~ ~1 ~ 0.3 0.3 0.3 0 10`, sound_event: v.since('1.9') && `playsound ${s.id} master @a` }[s.kind];
+    const use = { item: `give @p ${s.id}${this.data ? ` 1 ${this.data}` : ''}`, 'worldgen/biome': v.since('1.19') ? `locate biome ${s.id}` : v.since('1.16') && `locatebiome ${s.id}`, 'worldgen/structure': v.since('1.19') ? `place structure ${s.id}` : v.since('1.11') && `locate ${s.id}`, block: v.setblock && `setblock ~ ~1 ~ ${s.id}${chosen ? `[${chosen}]` : this.data ? ` ${this.data}` : ''}`, entity_type: v.setblock && `summon ${s.id} ~ ~1 ~`, mob_effect: v.brigadier ? `effect give @p ${s.id} 30` : `effect @p ${s.id} 30`, particle_type: book?.command, sound_event: v.since('1.9') && `playsound ${s.id} master @a` }[s.kind];
     if (has && use) extra.push(h('button', { onclick: () => this.onUse(use) }, 'Add to the script'), h('code', { class: 'line' }, use));
     const seen = SEEN.has(s.kind) && !(s.kind === 'worldgen/biome' && s.id === 'the_void');
-    clear(this.detail, base, seen && this.stage, extra); if (seen) this.preview();
+    clear(this.detail, base, about, seen && (!book || book.scene) && this.stage, extra); if (book?.scene) this.act(book); else if (seen && !book) this.preview();
     if (has && s.kind === 'item' && v.items === 'components') {
       const wait = h('p', { class: 'hint' }, 'Loading its components…'); this.detail.append(wait);
       try {
@@ -78,6 +85,27 @@ export class Codex {
         wait.replaceWith(h('h4', {}, `Components it has by default in ${v.id}`), h('dl', { class: 'kv' }, c.map(([k, x]) => [h('dt', {}, k), h('dd', {}, h('code', {}, JSON.stringify(x, null, 1)))])));
       } catch { wait.textContent = 'Its components could not be loaded. Check the connection and pick it again.'; }
     }
+  }
+  /** What can be chosen for a rule or an attribute: the scene and the command follow it. */
+  dial(book, has) {
+    const s = this.sel, c = book.control, line = h('code', { class: 'line' }), text = () => book.command(this.value), give = h('button', { onclick: () => this.onUse(text()) }, 'Add to the script'), chips = [];
+    const pick = (x) => { this.value = x; if (this.viewer?.film && this.shownKey === `${s.kind} ${s.id}`) { this.viewer.film.set(x); } mark(); }, mark = () => { line.textContent = text() || ''; chips.forEach(([b, x]) => b.setAttribute('aria-pressed', String(x === this.value))); if (out) out.textContent = big(this.value); };
+    const chip = (x, name) => { const b = h('button', { class: `val${x === c.value ? ' def' : ''}`, title: x === c.value ? 'Usual' : '', onclick: () => pick(x) }, name); chips.push([b, x]); return b; }; let out = null, tool;
+    if (c.type === 'switch') tool = [chip(true, 'true'), chip(false, 'false')]; else if (c.type === 'steps') tool = c.list.map((x) => chip(x, big(x)));
+    else if (c.type === 'text') tool = [h('input', { type: 'text', value: this.value, 'aria-label': 'Value', oninput: (e) => pick(e.target.value) })]; else { out = h('output', {}); const slide = h('input', { type: 'range', min: String(c.min), max: String(c.max), step: String(c.step), 'aria-label': `Value of ${s.id}`, oninput: () => pick(Number(slide.value)) }); slide.value = String(this.value); tool = [slide, out, chip(c.value, `Usual: ${big(c.value)}`)]; }
+    const span = h('p', { class: 'hint' }); limits().then((m) => { const l = (s.kind === 'game_rule' ? m.rules : m.attributes)[book.name]; if (!l) return; const lo = l[1], hi = l[2]; if (s.kind === 'attribute') span.textContent = `${l[3] === null ? `Usual: ${big(l[0])}, but every mob has its own.` : `Usual for players: ${big(l[3])}.`} Allowed: ${big(lo)} to ${big(hi)}.`; else if (l.length > 1) span.textContent = `Usual: ${big(l[0])}. Allowed: ${hi >= 2147483647 ? `${big(lo)} or more` : `${big(lo)} to ${big(hi)}`}.`; }).catch(() => {});
+    mark(); return h('div', { class: 'dial' }, h('div', { class: `tool ${c.type}`, role: 'group', 'aria-label': 'Try a value' }, tool), has && text() ? [give, line] : [], span);
+  }
+  showPlay() { const f = this.viewer?.film; this.play.hidden = !f; if (!f) return; this.play.textContent = f.playing ? '❚❚' : '▶'; this.play.setAttribute('aria-label', f.playing ? 'Pause the preview' : 'Play the preview'); }
+  /** Plays the scene of a particle, a rule or an attribute. */
+  async act(book) {
+    const s = this.sel, key = `${s.kind} ${s.id}`, busy = this.stage.querySelector('.busy'), say = (t) => { busy.textContent = t; busy.hidden = !t; }; if (this.shownKey === key && this.viewer?.film) return; const mine = (this.turn = (this.turn || 0) + 1), late = () => mine !== this.turn;
+    this.viewer ??= new Viewer(this.canvas); if (!this.viewer.ok) { this.stage.classList.add('off'); return say('The 3D preview needs WebGL 2, which this browser does not offer.'); }
+    const wait = setTimeout(() => { if (!late()) say('Loading the preview…'); }, 150), latest = this.game.timeline.latest;
+    try {
+      const film = new Film(this.viewer, { scene: book.scene, canvas: this.words, value: this.value, states: (id) => this.game.states.get(id, latest.index) }); await film.load(); if (late()) return film.drop(); clearTimeout(wait); say(''); this.stage.classList.remove('off'); film.value = this.value; film.start(); this.shownKey = this.stage.dataset.shown = key; this.scene = null; this.sliceRow.hidden = this.babyRow.hidden = true; this.showPlay();
+      const notes = []; if (s.kind === 'particle_type') notes.push('This is what the command below shows, run again and again.'); if (this.v.index !== latest.index && s.kind === 'particle_type') notes.push(`Drawn as it looks in ${latest.id}.`); this.hint.textContent = notes.join(' '); this.hint.hidden = !notes.length;
+    } catch (e) { if (late()) return; clearTimeout(wait); console.error(e); this.stage.classList.add('off'); say('The preview could not be loaded. Check the connection and pick it again.'); }
   }
   /** Fill the stage with whatever is picked. Quick clicks are fine: only the last one is shown. */
   async preview() {
@@ -99,7 +127,7 @@ export class Codex {
       }
       if (late()) return; clearTimeout(wait); say(mesh ? '' : notes[0] || 'There is no preview for this one.'); this.stage.classList.toggle('off', !mesh);
       await this.viewer.show(mesh, { keep, ...view }); if (late()) return; if (!keep && !matchMedia('(prefers-reduced-motion: reduce)').matches) this.viewer.spin = true;
-      this.shownKey = key; this.scene = scene && mesh ? [scene, name] : null; this.sliceRow.hidden = !this.scene; this.babyRow.hidden = !baby;
+      this.shownKey = this.stage.dataset.shown = key; this.showPlay(); this.scene = scene && mesh ? [scene, name] : null; this.sliceRow.hidden = !this.scene; this.babyRow.hidden = !baby;
       if (this.scene && !keep) { this.slice.max = mesh.scene.sy; this.slice.value = mesh.scene.sy; }
       const sky = mesh?.scene?.sky ?? mesh?.scene?.fog; this.canvas.style.background = sky === undefined ? '' : `linear-gradient(#${sky.toString(16).padStart(6, '0')}, #${(mesh.scene.fog ?? sky).toString(16).padStart(6, '0')})`;
       const latest = this.game.timeline.latest; if (mesh && name.replace(/\[.*/, '') !== s.id && !['potion', 'enchantment'].includes(s.kind)) notes.push(`Drawn as ${name.replace(/\[.*/, '')}, its name in ${latest.id}.`); else if (mesh && v.index !== latest.index) notes.push(`Drawn as it looks in ${latest.id}.`);

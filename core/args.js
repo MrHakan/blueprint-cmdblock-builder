@@ -326,12 +326,12 @@ function greedy(r, ctx) {
 }
 
 // ------------------------------------------------------------------------------------------------ particles
-const PARTICLE_ARGS = { dust: 'nnnn', dust_color_transition: 'nnnnnnn', block: 'b', falling_dust: 'b', block_marker: 'b', dust_pillar: 'b', item: 'i', sculk_charge: 'n', shriek: 'n' };
+const PARTICLE_ARGS = { dust: 'nnnn', dust_color_transition: 'nnnnnnn', block: 'b', falling_dust: 'b', block_marker: 'b', dust_pillar: 'b', item: 'i', sculk_charge: 'n', shriek: 'n', vibration: 'nnnn' };
 function particle(r, ctx) {
   const name = id(r, ctx, 'particle_type').replace('minecraft:', '');
   if (ctx.v.items === 'components') { if (r.peek() === '{') nbt(r, ctx); return; }
-  for (const kind of PARTICLE_ARGS[name] || '') {
-    if (!r.eat(' ')) r.fail(kind === 'b' ? `${name} needs a block after it` : kind === 'i' ? 'item needs an item after it' : `${name} needs numbers after it (red green blue size)`);
+  for (const kind of name === 'vibration' && !ctx.v.since('1.19') ? 'nnnnnnn' : PARTICLE_ARGS[name] || '') {
+    if (!r.eat(' ')) r.fail(kind === 'b' ? `${name} needs a block after it` : kind === 'i' ? 'item needs an item after it' : `${name} needs ${name === 'vibration' ? 'the place it flies to and a time' : /dust/.test(name) ? 'numbers (red green blue size)' : 'a number'} after it`);
     if (kind === 'b') block(r, ctx); else if (kind === 'i') item(r, ctx); else number(r, ctx);
   }
 }

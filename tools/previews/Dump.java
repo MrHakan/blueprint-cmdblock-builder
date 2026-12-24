@@ -124,14 +124,31 @@ public class Dump {
     }
   }
 
+  /** How a mob holds itself: name of the pose → what to change. Walking has eight steps. */
+  static final String[] WALKERS = "player zombie skeleton creeper cow pig sheep chicken villager wandering_trader spider enderman wolf horse iron_golem pillager zombified_piglin warden witch husk fox cat".split(" ");
+  static java.util.function.Consumer<EntityRenderState> POSE; static String HAND;
+  static void pose(String id, EntityRenderer r, EntityType<?> type, String name, java.util.function.Consumer<EntityRenderState> how, StringBuilder out) { POSE = how; HAND = null; String j = draw(id, r, type, false); POSE = null; if (j != null) out.append(",\n\"" + id + "@" + name + "\":" + (HAND == null ? j : j.substring(0, j.length() - 1) + ",\"hand\":[" + HAND + "]}")); }
+  static void poses(String id, EntityRenderer r, EntityType<?> type, StringBuilder out) {
+    if (Arrays.asList(WALKERS).contains(id)) for (int k = 0; k < 8; k++) { final int s = k; pose(id, r, type, "walk" + k, st -> { set(st, "walkAnimationPos", (float) (s / 8.0 * java.lang.Math.PI * 2 / 0.6662)); set(st, "walkAnimationSpeed", 0.7f); }, out); }
+    if (id.equals("phantom") || id.equals("bee")) for (int k = 0; k < 8; k++) { final int s = k; pose(id, r, type, "walk" + k, st -> { set(st, "flapTime", s * 45f / 7.448451f); st.ageInTicks = s * (id.equals("bee") ? 0.4f : 1f); set(st, "isOnGround", false); }, out); }
+    if (id.equals("player")) {
+      pose(id, r, type, "stand", st -> { }, out);
+      for (int k = 0; k < 6; k++) { final int s = k; pose(id, r, type, "swing" + k, st -> { set(st, "swingAnimation", s / 6f); set(st, "currentSwing", new net.minecraft.world.entity.LivingEntity.SwingDescription(net.minecraft.world.InteractionHand.MAIN_HAND, net.minecraft.world.item.component.SwingAnimation.DEFAULT, 6)); set(st, "rightArmPose", net.minecraft.client.model.HumanoidModel.ArmPose.ITEM); }, out); }
+      for (int k = 0; k < 8; k++) { final int s = k; pose(id, r, type, "sneak" + k, st -> { set(st, "isCrouching", true); set(st, "walkAnimationPos", (float) (s / 8.0 * java.lang.Math.PI * 2 / 0.6662)); set(st, "walkAnimationSpeed", 0.35f); }, out); }
+      for (int k = 0; k < 8; k++) { final int s = k; pose(id, r, type, "swim" + k, st -> { set(st, "swimAmount", 1f); set(st, "isVisuallySwimming", true); set(st, "isInWater", true); set(st, "walkAnimationPos", s / 8f * 26f); set(st, "walkAnimationSpeed", 1f); }, out); }
+      pose(id, r, type, "sit", st -> set(st, "isPassenger", true), out);
+    }
+  }
+
   static String draw(String id, EntityRenderer r, EntityType<?> type, boolean baby) {
     shape = new Shape(); String why = null;
     try {
       EntityRenderState st = r.createRenderState(); st.entityType = type; st.boundingBoxWidth = type.getWidth(); st.boundingBoxHeight = type.getHeight(); st.ageInTicks = 10;
       if (st instanceof AvatarRenderState a) { for (Object k : (Object[]) statics(net.minecraft.client.resources.DefaultPlayerSkin.class, "DEFAULT_SKINS")) if (k.toString().contains("wide/steve")) a.skin = (net.minecraft.world.entity.player.PlayerSkin) k; a.showHat = a.showJacket = a.showLeftPants = a.showRightPants = a.showLeftSleeve = a.showRightSleeve = true; }
       if (baby) { ((LivingEntityRenderState) st).isBaby = true; ((LivingEntityRenderState) st).ageScale = 0.5f; }
-      fill(id, st);
+      fill(id, st); if (POSE != null) POSE.accept(st);
       r.submit(st, new PoseStack(), (SubmitNodeCollector) COLLECTOR, new CameraRenderState());
+      if (id.equals("player") && r instanceof LivingEntityRenderer l && l.getModel() instanceof net.minecraft.client.model.ArmedModel a) { PoseStack p = new PoseStack(); p.mulPose(new Matrix4f().rotateY((float) java.lang.Math.PI)); p.scale(-1, -1, 1); p.scale(0.9375f, 0.9375f, 0.9375f); p.translate(0, -1.501f, 0); l.getModel().setupAnim(st); a.translateToHand(st, net.minecraft.world.entity.HumanoidArm.RIGHT, p); p.mulPose(new Matrix4f().rotateX((float) -java.lang.Math.PI / 2).rotateY((float) java.lang.Math.PI)); p.translate(1 / 16f, 0.125f, -0.625f); float[] f = p.last().pose().get(new float[16]); StringBuilder b = new StringBuilder(); for (float x : f) b.append(b.length() == 0 ? "" : ",").append(num(x)); HAND = b.toString(); }
     } catch (Throwable t) { Throwable c = t; while (c.getCause() != null) c = c.getCause(); why = c.getClass().getSimpleName() + " " + c.getMessage() + " @ " + (c.getStackTrace().length > 0 ? c.getStackTrace()[0] : null); }
     if (why != null && !baby && !(shape.meshes.isEmpty() && shape.blocks.isEmpty())) System.out.println("only partly drawn: " + id + "  " + why);
     if (shape.meshes.isEmpty() && shape.blocks.isEmpty()) { if (!baby) System.out.println("nothing drawn: " + id + (why == null ? "" : "  " + why)); return null; }
@@ -177,6 +194,11 @@ public class Dump {
       nan = false; String j = draw(id, r, type, false); if (nan) System.out.println("not a number: " + id); if (j == null) continue;
       count++; out.append(first ? "" : ",\n").append("\"" + id + "\":" + j); first = false;
       if (r.createRenderState() instanceof LivingEntityRenderState) { String b = draw(id, r, type, true); if (b != null && !b.equals(j)) out.append(",\n\"" + id + "#baby\":" + b); }
+      poses(id, r, type, out);
+    }
+    { // an open elytra, as a flying player wears it
+      shape = new Shape(); Model<Object> wings = (Model<Object>) (Object) new net.minecraft.client.model.object.equipment.ElytraModel(models.bakeLayer(net.minecraft.client.model.geom.ModelLayers.ELYTRA)); net.minecraft.client.renderer.entity.state.AvatarRenderState st = new net.minecraft.client.renderer.entity.state.AvatarRenderState();
+      st.elytraRotX = 0.35f; st.elytraRotY = 0; st.elytraRotZ = -1.4f; PoseStack p = new PoseStack(); p.mulPose(new Matrix4f().rotateY((float) java.lang.Math.PI)); p.scale(-1, -1, 1); p.scale(0.9375f, 0.9375f, 0.9375f); p.translate(0, -1.501f, 0.125f); wings.setupAnim(st); wings.renderToBuffer(p, new Pen(mesh(null, "minecraft:textures/entity/equipment/wings/elytra.png", -1)), 0, 0, -1); out.append(",\n\"elytra\":" + json(shape));
     }
     System.out.println(count + " entities");
 
