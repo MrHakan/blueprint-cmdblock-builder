@@ -67,8 +67,11 @@ export class Codex {
     if (place() < 0 && this.query) { this.query = this.input.value = ''; this.render(); }
     const at = place(); if (at < 0) return;                                            // this version does not have it
     if (at >= this.limit) { this.limit = at + 60; this.render(); }
-    const row = this.list.querySelector('[aria-pressed=true]').getBoundingClientRect(), box = this.list.getBoundingClientRect();
-    if (row.top < box.top || row.bottom > box.bottom) this.list.scrollTop += row.top - box.top - (box.height - row.height) / 2;
+    const go = () => {
+      const row = this.list.querySelector('[aria-pressed=true]')?.getBoundingClientRect(), box = this.list.getBoundingClientRect(); if (!row) return;
+      if (row.top < box.top || row.bottom > box.bottom) this.list.scrollTop += row.top - box.top - (box.height - row.height) / 2;
+    };
+    go(); requestAnimationFrame(() => requestAnimationFrame(go));                      // rows out of sight only have a guessed height until they are drawn
   }
   /** The first version whose commands know this kind of thing by name. */
   begins(kind) { this.starts ??= new Map(); if (!this.starts.has(kind)) this.starts.set(kind, Math.min(...this.all(kind).flatMap(([, r]) => r.map(([a]) => a)))); return this.starts.get(kind); }

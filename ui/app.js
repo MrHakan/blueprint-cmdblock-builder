@@ -48,7 +48,7 @@ async function firstProject() {
   const text = store.get('cba_blueprint_sync')?.commands || store.get('command_blocks')?.myInput || store.get('galLab')?.myInput;
   const graph = store.get('blueprint_graph');
   if (text || graph?.nodes?.length) { const p = { script: typeof text === 'string' ? text : '' }; try { if (graph?.nodes?.length) p.graph = readGraph(graph); } catch { /* keep the text */ } setTimeout(() => toast('Your work from the previous version is here'), 400); return p; }
-  return { name: EXAMPLES[0].name, script: EXAMPLES[0].text };
+  const first = EXAMPLES.find((x) => x.text); return { name: first.name, script: first.text };   // something small to start from
 }
 var shared;
 const toShare = () => ({ n: project.name || undefined, v: project.version, s: project.script, f: project.facing === 'north' ? undefined : project.facing, w: project.wrap || undefined, g: project.graph && project.drawn ? project.graph : undefined });
