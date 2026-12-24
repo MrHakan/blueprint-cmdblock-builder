@@ -3,7 +3,7 @@ import { h, $, clear, setPictures, debounce, store, toast, dialog, download, cop
 import { loadGame } from '../core/index.js';
 import { loadFile } from '../core/data.js';
 import { loadConversion, convertScript, canConvert } from '../core/convert.js';
-import { parseScript, checkScript, namesIn } from '../core/script.js';
+import { parseScript, checkScript, namesIn, breaks } from '../core/script.js';
 import { compile, graphFromScript, readGraph } from '../core/graph.js';
 import { importOneCommand } from '../core/importer.js';
 import { pack, unpack } from '../core/share.js';
@@ -112,7 +112,7 @@ const weigh = debounce(async () => {
   for (const x of timeline.all()) {
     const made = drawn ? compile(drawn, x, game, tables) : null;
     const [doc, names] = made ? [parseScript(made.script), namesIn(made.script)] : [own, ownNames];
-    const bad = checkScript(doc, game, x, { colours: false, names }).filter((p) => p.severity === 'error');
+    const bad = checkScript(doc, game, x, { colours: false, names }).filter(breaks);
     out.push({ problems: bad.length, first: bad[0]?.message }); cards.push(made ? made.issues.filter((i) => !i.soft) : []);
     // a long script takes a moment the first time; let typing through in between
     if (performance.now() - since > 14) { await new Promise((r) => setTimeout(r)); if (mine !== weighing) return; since = performance.now(); }
@@ -134,11 +134,14 @@ function setVersion(id) {
 // ------------------------------------------------------------------------------------------ problems and status
 const list = $('#problems');
 function problems() {
-  const all = editor.problems, errors = all.filter((p) => p.severity === 'error'), rows = all.slice(0, 60);
-  const home = errors.length && compat ? bestHome() : null;
+  // a misspelt word is no sign of another version, even where an older one would not have noticed it
+  const all = editor.problems, foreign = all.filter((p) => breaks(p) && (p.code === 'version' || p.code === 'text' || !(p.replace || p.near))), rows = all.slice(0, 60);
+  const home = foreign.length && compat ? bestHome() : null;
+  const rewrite = home && canConvert(game, home, v) && h('button', { class: 'primary', hidden: true, onclick: () => convert(home) }, `Rewrite it for ${v.id}`);
+  if (rewrite) convertScript(project.script, game, home, v).then((r) => { rewrite.hidden = !r.changes.length; });   // offered only when it would change something
   list.hidden = !all.length;
   clear(list,
-    home && h('div', { class: 'offer' }, h('p', {}, `This script looks like it was written for ${home.id}.`), canConvert(game, home, v) && h('button', { class: 'primary', onclick: () => convert(home) }, `Rewrite it for ${v.id}`), h('button', { onclick: () => setVersion(home.id) }, `Switch to ${home.id}`)),
+    home && h('div', { class: 'offer' }, h('p', {}, `This script looks like it was written for ${home.id}.`), rewrite, h('button', { onclick: () => setVersion(home.id) }, `Switch to ${home.id}`)),
     rows.map((p) => h('div', { class: `prob ${p.severity}` }, h('button', { class: 'where', onclick: () => { if (view === 'graph') graph.focusLine(p.line); else editor.goto(p.line, p.start, p.end); } }, h('b', {}, `Line ${p.line + 1}`), h('span', {}, p.message)), (p.replace || p.near) && view === 'script' && h('button', { class: 'link', onclick: () => editor.replace(p.line, p.start, p.end, p.replace || p.near) }, `Use ${p.replace || p.near}`))),
     all.length > rows.length && h('p', { class: 'hint' }, `and ${all.length - rows.length} more`));
 }
@@ -218,7 +221,7 @@ $('#examples').addEventListener('click', () => {
 });
 $('#import').addEventListener('click', () => {
   const box = h('textarea', { rows: '9', spellcheck: 'false', 'aria-label': 'One command', placeholder: 'summon falling_block ~ ~1 ~ {…}' }), err = h('p', { class: 'warnbar', hidden: true });
-  const d = dialog('Import a one-command', [h('p', {}, 'Paste a one-command, a spawn egg command, or a list of /setblock commands. It is taken apart into sections you can edit.'), box, err, h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => { try { const script = importOneCommand(box.value); d.close(); open({ script, version: v.id }, 'Imported'); show('script'); } catch (e) { err.hidden = false; err.textContent = e.message; } } }, 'Import'))]);
+  const d = dialog('Import a one-command', [h('p', {}, 'Paste a one-command, a spawn egg command, or a list of /setblock commands. It is taken apart into sections you can edit.'), box, err, h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => { try { const script = importOneCommand(box.value, (name) => !!game.commands.span(name)); d.close(); open({ script, version: v.id }, 'Imported'); show('script'); } catch (e) { err.hidden = false; err.textContent = e.message; } } }, 'Import'))]);
   box.focus();
 });
 $('#theme').addEventListener('click', () => { setTheme(document.documentElement.dataset.theme === 'blue' ? 'white' : 'blue'); drawing.draw(); });

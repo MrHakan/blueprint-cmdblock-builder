@@ -113,6 +113,9 @@ export function namesIn(text) {
 }
 
 const LEVEL = { error: 0, warning: 1 };
+/** Does this problem mean the build does not do its job in that version? Some of those the game itself
+ *  lets pass, such as a colour it does not know yet, so they are only warnings while you write. */
+export const breaks = (p) => p.severity === 'error' || p.code === 'version' || p.code === 'text';
 /** Problems and colours for every line, in one version. */
 export function checkScript(doc, game, v, { colours = true, names } = {}) {
   const problems = doc.problems.map((p) => ({ ...p }));

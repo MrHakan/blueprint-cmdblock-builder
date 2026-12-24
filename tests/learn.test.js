@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { game, V, ok, why } from './helpers.js';
 import { LESSONS, GROUPS, lesson, variant } from '../ui/lessons.js';
 import { TOOLS, LINKS } from '../ui/links.js';
-import { parseScript, checkScript, namesIn } from '../core/script.js';
+import { parseScript, checkScript, breaks, namesIn } from '../core/script.js';
 import { explain, sayWho } from '../core/explain.js';
 
 const T = game.timeline, span = (x) => [T.indexOf(x.from), x.to ? T.indexOf(x.to) : T.list.length - 1];
@@ -12,7 +12,7 @@ const blocks = (kind) => LESSONS.flatMap((l) => l.body.filter((b) => b[kind]).ma
 test('every script in a lesson works in exactly the versions it claims', () => {
   for (const [l, parts] of blocks('code')) for (const x of parts) {
     const doc = parseScript(x.text), names = namesIn(x.text), [a, b] = span(x); assert.ok(a >= 0 && b >= a, `${l.id}: ${x.from} to ${x.to}`); assert.equal(doc.problems.length, 0, l.id);
-    const bad = (v) => checkScript(doc, game, v, { colours: false, names }).find((p) => p.severity === 'error');
+    const bad = (v) => checkScript(doc, game, v, { colours: false, names }).find(breaks);
     for (let i = a; i <= b; i++) { const p = bad(T.get(i)); assert.ok(!p, `${l.id} in ${T.list[i].id}, line ${p?.line + 1}: ${p?.message}`); }
     if (a > 0 && !x.because && !parts.some((y) => y !== x && span(y)[1] === a - 1)) assert.ok(bad(T.get(a - 1)), `${l.id} from ${x.from} already works in ${T.list[a - 1].id}`);
   }

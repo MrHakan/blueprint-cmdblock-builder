@@ -288,6 +288,11 @@ function components(r, ctx, predicate) {
 /** custom_name, item_name and lore hold text: a JSON string up to 1.21.4, SNBT after. */
 function textCheck(ctx, name, node) {
   const bare = name.replace('minecraft:', '');
+  if (bare === 'custom_model_data') {
+    const fields = ctx.v.since('1.21.4');
+    if (fields && node.k === 'number') ctx.issue(node.s, node.e, `Since 1.21.4 this is written {floats:[${node.v}]}`, { code: 'version' });
+    if (!fields && node.k === 'compound') ctx.issue(node.s, node.e, 'Before 1.21.4 this is a plain number', { code: 'version' });
+  }
   const list = bare === 'lore' && node.k === 'list' ? node.items : ['custom_name', 'item_name'].includes(bare) ? [node] : [];
   for (const n of list) {
     if (ctx.v.text === 'json') {
@@ -308,6 +313,7 @@ export function textKeys(n, ctx) {
     const old = EVENT_KEYS[k], back = Object.keys(EVENT_KEYS).find((o) => EVENT_KEYS[o] === k);
     if (old && ctx.v.text === 'snbt') ctx.issue(s, s + k.length + (ctx.text?.[s] === '"' ? 2 : 0), `${k} became ${old} in 1.21.5`, { code: 'text' });
     if (back && ctx.v.text === 'json') ctx.issue(s, s + k.length + 2, `${k} needs 1.21.5. Before that it is ${back}`, { code: 'text' });
+    if (k === 'color' && x.k === 'string' && x.v.startsWith('#') && !ctx.v.since('1.16')) ctx.issue(x.s, x.e, `Colours like ${x.v} need 1.16. Before that the text keeps its usual colour`, { code: 'version', severity: 'warning' });
     if (['extra', 'with', 'separator'].includes(k)) textKeys(x, ctx);
     if (k === 'hoverEvent' || k === 'hover_event') { const c = field(x, 'contents') || field(x, 'value'); if (c) textKeys(c, ctx); }
   }

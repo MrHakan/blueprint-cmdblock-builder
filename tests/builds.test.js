@@ -75,6 +75,29 @@ test('a one-command turns back into the script it came from', () => {
   }
 });
 
+test('the steps turn back into the script they came from', () => {
+  const known = (name) => !!game.commands.span(name);
+  for (const v of game.timeline.all().filter((x) => x.chains)) for (const opt of [{}, { facing: 'west' }, { wrap: 2 }]) {
+    const steps = (s) => stepList(parseScript(s), v, opt).lines.map((l) => l.command), a = steps(SCRIPT), back = importOneCommand(a.map((c) => `/${c}`).join('\n'), known);
+    assert.deepEqual(steps(back).sort(), [...a].sort(), `${v.id}\n${back}`);
+  }
+  for (const id of ['1.8', '1.8.9']) { const back = importOneCommand(stepList(parseScript(SCRIPT), V(id), {}).lines.map((l) => l.command).join('\n'), known); for (const c of ['say start', 'say setup 2', 'say tick', '[button] say pressed', 'say done', 'say end']) assert.ok(back.includes(c), `${id} ${c}\n${back}`); }
+});
+test('steps for 1.7 come back without their helper blocks', () => {
+  for (const id of ['1.7.2', '1.7.10']) for (const facing of ['north', 'west', 'south', 'east']) {
+    const back = importOneCommand(stepList(parseScript(SCRIPT), V(id), { facing }).lines.map((l) => l.command).join('\n'));
+    const doc = parseScript(back), had = parseScript(SCRIPT);
+    assert.deepEqual(doc.sections.map((s) => [s.kind, s.items.map((i) => i.command)]).sort(), [['chat', ['say start', 'say end']], ...had.sections.filter((s) => s.kind !== 'chat').map((s) => [s.kind, s.items.map((i) => i.command)])].sort(), `${id} ${facing}\n${back}`);
+  }
+});
+test('importing says no to text that is not a command, and takes several one-commands at once', () => {
+  const known = (name) => !!game.commands.span(name);
+  for (const bad of ['hello world garbage', '', '# just a note', 'say hi\nthis is prose']) assert.throws(() => importOneCommand(bad, known), /not a Minecraft command|no commands/, bad);
+  const parts = oneCommand(parseScript(SCRIPT), V('26.4.1'), { perPart: 4 }).parts.map((p) => p.text); assert.ok(parts.length > 1);
+  const back = importOneCommand(parts.join('\n\n'), known); for (const c of ['say start', 'say setup 2', 'say tick', '[button] say pressed', 'say done', 'say end']) assert.ok(back.includes(c), `${c}\n${back}`);
+  assert.equal(importOneCommand('summon falling_block ~ ~1 ~ {\n  Passengers: [\n    {id: "command_block_minecart", Command: "say one"},\n    {id: "command_block_minecart", Command: "say two"}\n  ]\n}', known), 'say one\nsay two\n');
+});
+
 test('folded chains always point into each other, and corners are never conditional', () => {
   for (const wrap of [2, 3, 4, 5]) for (const mask of [0, 0b0010010, 0b1010110, 0b0111100]) {
     const src = `# Controller\n${Array.from({ length: 14 }, (_, i) => `${i && (mask >> (i % 7)) & 1 ? '[CCA] ' : ''}say ${i}`).join('\n')}`;
