@@ -25,13 +25,16 @@ export function selector(o, v, game, tables) {
   if (who === 's' && !v.selfSelector) { who = 'p'; note('@s arrived in 1.12. Until then @p is the closest thing.'); }
   if (who === 'n' && !v.nearestSelector) { who = v.since('1.8') ? 'e' : 'p'; limit = 1; sort = 'nearest'; note('@n arrived in 1.21. Until then it is @e with a limit of 1.'); }
   const mobs = who === 'e' || who === 'n' || who === 's', no = (s) => (/^!/.test(s) ? ['!', s.slice(1)] : ['', s]);
+  if (o.type && !mobs) note('Kind is left out: this only finds players. Choose “Entities” to use it.');
+  if (num(o.near) < 0 || num(o.far) < 0) note('A distance cannot be less than 0.');
+  const near = num(o.near) === null ? null : Math.max(0, num(o.near)), far = num(o.far) === null ? null : Math.max(0, num(o.far));
   const teams = v.since('1.5.1'), scored = v.since('1.5');
   if (o.team && !teams) note('Teams need 1.5.1 or newer.'); if (!scored && (o.scores || []).some((x) => x.name)) note('Scores need 1.5 or newer.');
   const typed = (s) => { const [n, id] = no(String(s).trim()); if (/^#/.test(id)) { if (!v.brigadier) { note('Entity tags such as #skeletons need 1.13 or newer.'); return ''; } return n + id; } const b = id.replace(/^minecraft:/, ''); return n + (b === 'player' ? (v.since('1.11') ? b : 'Player') : helpers(v, game, tables).entity(b)); };
 
   for (const k of ['x', 'y', 'z']) put(k, num(o[k]));
   if (v.brigadier) {
-    put('distance', range(o.near, o.far)); for (const k of ['dx', 'dy', 'dz']) put(k, num(o[k]));
+    put('distance', range(near, far)); for (const k of ['dx', 'dy', 'dz']) put(k, num(o[k]));
     if (o.type && mobs) put('type', typed(o.type));
     if (o.name) { const [n, s] = no(o.name); put('name', n + word(s, v)); }
     for (const t of list(o.tags)) put('tag', t);
@@ -43,7 +46,7 @@ export function selector(o, v, game, tables) {
     if (limit !== null && who !== 's' && who !== 'n' && !(limit === 1 && /[pr]/.test(who))) put('limit', Math.max(1, Math.round(limit)));
   } else {
     const whole = (x) => { const n = num(x); if (n !== null && n % 1) note('Before 1.13 distances are whole blocks.'); return n === null ? null : Math.round(n); };
-    put('rm', whole(o.near)); put('r', whole(o.far)); if (v.since('1.8')) for (const k of ['dx', 'dy', 'dz']) put(k, whole(o[k])); else if (['dx', 'dy', 'dz'].some((k) => num(o[k]) !== null)) note('A box needs 1.8 or newer. A distance works everywhere.');
+    put('rm', whole(near)); put('r', whole(far)); if (v.since('1.8')) for (const k of ['dx', 'dy', 'dz']) put(k, whole(o[k])); else if (['dx', 'dy', 'dz'].some((k) => num(o[k]) !== null)) note('A box needs 1.8 or newer. A distance works everywhere.');
     if (o.type && mobs) put('type', typed(o.type));
     if (o.name) put('name', o.name);
     const tags = list(o.tags); if (tags.length && !v.since('1.9')) note('Tags need 1.9 or newer.'); else { if (tags.length > 1) note('Before 1.13 only one tag can be asked for at a time.'); put('tag', tags[0]); }

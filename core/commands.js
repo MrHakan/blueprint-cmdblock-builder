@@ -56,7 +56,7 @@ export class CommandSet {
   }
 
   /** Every way to write a command, for the reference panel: ["give <targets> <item> [<count>]", …]. */
-  usage(name, v, max = 40) {
+  usage(name, v, max = Infinity) {
     const { pool } = this.raw, lines = [];
     const show = (n, label) => (n.p === undefined ? label : `<${label}>`);
     const walk = (i, prefix, depth) => {

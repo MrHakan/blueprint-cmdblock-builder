@@ -41,7 +41,7 @@ export const NODES = {
   loop: { title: 'Repeat', group: 'flow', about: 'Writes its body out several times. $(i) counts 1, 2, 3…', in: [['Exec', EXEC], ['Count', NUM]], out: [['Loop Body', EXEC], ['Completed', EXEC]], fields: [f('iterations', 'Times', 'number', 5, { min: 1, max: 200 }), f('variable', 'Counter name', 'text', 'i')] },
   sequence: { title: 'Sequence', group: 'flow', about: 'Follows Then 0 to its end, then Then 1, and so on.', in: [['Exec', EXEC]], out: [['Then 0', EXEC], ['Then 1', EXEC], ['Then 2', EXEC], ['Then 3', EXEC]], fields: [] },
   variable_set: { title: 'Set variable', group: 'flow', about: 'Remembers a value while the script is written. Use it as $(name) in any field.', in: [['Exec', EXEC], ['Value', TEXT]], out: [['Exec', EXEC]], fields: [f('name', 'Name', 'text', 'myVar'), f('value', 'Value', 'text', '')] },
-  note: { title: 'Note', group: 'flow', about: 'A comment in the script.', in: [['Exec', EXEC]], out: [['Exec', EXEC]], fields: [f('text', 'Text', 'area', 'What this part does')] },
+  note: { title: 'Note', group: 'flow', about: 'A comment. It can stand anywhere; between two cards it is written into the script too.', in: [['Exec', EXEC]], out: [['Exec', EXEC]], fields: [f('text', 'Text', 'area', 'What this part does')] },
 
   // --- commands
   custom: { title: 'Any command', group: 'command', about: 'Any command the version has, with completion and checking.', ...io([]), fields: [MODS, f('command', 'Command', 'command', 'say Hello'), COND, ABOVE] },

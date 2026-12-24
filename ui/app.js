@@ -63,6 +63,7 @@ const drawing = new Drawing($('#drawing'), { onPick: (b) => { if (view === 'grap
 const output = new Output($('#output'), { game, onOption: (k, x) => { project[k] = x; changed(); } });
 const ruler = new Ruler($('#ruler'), timeline, { onPick: (i) => setVersion(timeline.list[i].id) });
 const codex = new Codex($('#codex'), { game, tables, onVersion: (i) => setVersion(timeline.list[i].id), onUse: (cmd) => { const text = project.script.replace(/\n*$/, '\n'); show('script'); editor.set(`${text === '\n' ? '' : text}${cmd}\n`, { keep: true }); const n = editor.value.split('\n').length - 2; editor.goto(n, 999); } });
+codex.onPick = (path) => address('codex', path);
 
 /** The Screen page. What it makes goes into the graph when the build is drawn as one, and into the script otherwise. */
 const inGraph = () => project.drawn && project.graph?.nodes?.length;
@@ -163,22 +164,23 @@ async function convert(from) {
 const stat = $('#status');
 function status() {
   const n = editor.caretLine(), d = editor.describe(n); drawing.select(view === 'script' ? n : undefined);
-  clear(stat, h('span', { class: d.tone || '' }, d.text || 'Ctrl+Space suggests, Alt+↑ and Alt+↓ move a line'), h('span', { class: 'ln-no' }, `Line ${n + 1}`));
+  clear(stat, h('span', { class: d.tone || '' }, d.text || (matchMedia('(hover: none)').matches ? 'Suggestions show up as you type' : 'Ctrl+Space suggests, Alt+↑ and Alt+↓ move a line')), h('span', { class: 'ln-no' }, `Line ${n + 1}`));
 }
 
 // ------------------------------------------------------------------------------------------ views
 const PAGES = { learn, tools };
 /** Lessons and tools have addresses of their own, such as #learn/once, so they can be linked to. */
-const route = () => location.hash.match(/^#(graph|codex|screen|learn|tools)(?:\/(\w+))?$/);
+const route = () => location.hash.match(/^#(script|graph|screen|codex|learn|tools)(?:\/([\w/.-]+))?$/);
+const address = (name, sub) => history.replaceState(null, '', name === 'script' ? location.pathname : `#${name}${sub ? `/${sub}` : ''}`);
 function show(name, sub) {
   view = name; document.body.dataset.view = name;
   for (const b of document.querySelectorAll('[data-view-tab]')) b.setAttribute('aria-selected', String(b.dataset.viewTab === name));
   for (const p of document.querySelectorAll('[data-view-panel]')) p.hidden = p.dataset.viewPanel !== name;
   suggest.hide();
-  if (name === 'codex') codex.open(); else codex.close();
+  if (name === 'codex') { codex.open(); if (sub) codex.go(sub); } else codex.close();
   if (name === 'screen') screen.open(); else screen.close();
-  for (const [k, p] of Object.entries(PAGES)) if (k === name) { p.open(sub); history.replaceState(null, '', `#${k}/${p.id}`); } else p.close();
-  if (!PAGES[name] && /^#(learn|tools)\b/.test(location.hash)) history.replaceState(null, '', location.pathname);
+  for (const [k, p] of Object.entries(PAGES)) if (k === name) p.open(sub); else p.close();
+  address(name, PAGES[name] ? PAGES[name].id : name === 'codex' && codex.sel ? `${codex.sel.kind}/${codex.sel.id}` : '');
   if (name === 'script') { editor.fit(); status(); }
   if (name === 'graph') {
     const has = project.graph?.nodes?.length;
@@ -216,8 +218,19 @@ $('#open').addEventListener('click', async () => {
   } catch (e) { toast(`${f.name} could not be opened. ${e.message}`, { tone: 'bad' }); }
 });
 $('#share').addEventListener('click', async (e) => { const button = e.currentTarget, url = `${location.origin}${location.pathname}#p=${await pack(toShare())}`; await copy(url, button); toast(url.length > 8000 ? 'Link copied. It is long, so some chats may cut it off. A project file is safer.' : 'Link copied. The whole build is inside it.'); });
+/** The version someone had before an example that needs another one, to go back to with the next example. */
+let lent = null;
 $('#examples').addEventListener('click', () => {
-  const d = dialog('Examples', h('div', { class: 'exgrid' }, EXAMPLES.map((x) => { const last = x.to || timeline.latest.id, here = v.index >= timeline.indexOf(x.from) && v.index <= timeline.indexOf(last); return h('button', { class: 'ex', onclick: () => { d.close(); open({ name: x.name, script: x.text, version: here ? v.id : last }, `Opened ${x.name}`); } }, h('b', {}, x.name), h('span', {}, x.about), h('small', {}, x.to ? `${x.from} to ${x.to}` : `${x.from} and up`)); })), { wide: true });
+  const mine = lent?.to === v.id ? timeline.get(lent.from) : v, names = [...new Set(EXAMPLES.map((x) => x.name))];
+  const fits = (x, w) => w.index >= timeline.indexOf(x.from) && w.index <= timeline.indexOf(x.to || timeline.latest.id);
+  const d = dialog('Examples', h('div', { class: 'exgrid' }, names.map((name) => {
+    // the same example may be written in more than one way: take the one for this version, or the newest
+    const ways = EXAMPLES.filter((x) => x.name === name), x = ways.find((w) => fits(w, mine)) || ways.at(-1), to = ways.at(-1).to, want = fits(x, mine) ? mine.id : x.to || timeline.latest.id;
+    return h('button', { class: 'ex', onclick: () => {
+      d.close(); const before = v.id; lent = want === mine.id ? null : { from: mine.id, to: want };
+      open({ name, script: x.text, version: want }, `Opened ${name}${want === mine.id ? (want === before ? '' : ` and went back to ${want}`) : `. It does not work in ${mine.id}, so the version is now ${want}`}`);
+    } }, h('b', {}, name), h('span', {}, x.about), h('small', {}, to ? `${ways[0].from} to ${to}` : `${ways[0].from} and up`));
+  })), { wide: true });
 });
 $('#import').addEventListener('click', () => {
   const box = h('textarea', { rows: '9', spellcheck: 'false', 'aria-label': 'One command', placeholder: 'summon falling_block ~ ~1 ~ {…}' }), err = h('p', { class: 'warnbar', hidden: true });

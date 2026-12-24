@@ -158,6 +158,9 @@ export class GraphView {
     if (!this.graph.nodes.length) return; const r = this.board.getBoundingClientRect(); if (!r.width) return;
     const b = this.graph.nodes.map((n) => { const c = this.cards.get(n.id); return [n.x, n.y, n.x + (c?.offsetWidth || 250), n.y + (c?.offsetHeight || 120)]; });
     const x0 = Math.min(...b.map((k) => k[0])), y0 = Math.min(...b.map((k) => k[1])), x1 = Math.max(...b.map((k) => k[2])), y1 = Math.max(...b.map((k) => k[3]));
+    if (r.width < 600) {                                // a phone cannot show it all at a size one can read: start at the first card
+      const [a, b0] = [...b].sort((p, q) => p[1] - q[1] || p[0] - q[0])[0]; this.zoom = Math.max(0.8, Math.min(1, (r.width - 40) / (x1 - x0))); this.pan = [20 - a * this.zoom, 56 - b0 * this.zoom]; return this.move();
+    }
     this.zoom = Math.max(0.25, Math.min(1, (r.width - 110) / (x1 - x0), (r.height - 110) / (y1 - y0))); this.pan = [(r.width - (x1 - x0) * this.zoom) / 2 - x0 * this.zoom, 60 + (r.height - 110 - (y1 - y0) * this.zoom) / 2 - y0 * this.zoom]; this.move();
   }
   /** Lines of commands left to right, the values they use underneath. */
@@ -261,7 +264,7 @@ export class GraphView {
     if (!this.v) return; const q = this.search.value.toLowerCase();
     clear(this.list, Object.entries(GROUPS).map(([g, name]) => {
       const rows = Object.entries(NODES).filter(([, d]) => d.group === g && (!q || `${d.title} ${d.about} ${d.type}`.toLowerCase().includes(q)));
-      return rows.length ? [h('h4', {}, name), rows.map(([type, d]) => { const late = d.since && !this.v.since(d.since); return h('button', { class: `pnode g-${g}`, draggable: 'true', disabled: false, title: [d.about, late ? `Needs ${d.since} or newer` : ''].filter(Boolean).join('\n'), ondragstart: (e) => e.dataTransfer.setData('text/x-node', type), onclick: () => { const r = this.board.getBoundingClientRect(); const near = this.sel.size === 1 && this.node([...this.sel][0]); const free = near && NODES[near.type].out.find(([p, t]) => t === 'exec' && !this.graph.links.some((l) => l.from === near.id && l.out === p)), takes = NODES[type].in.some(([, t]) => t === 'exec'); if (free && takes) this.place(type, ...this.spot(near.x + 300, near.y), { id: near.id, dir: 'out', pin: free[0], type: 'exec' }); else this.place(type, ...this.spot((r.width / 2 - this.pan[0]) / this.zoom - 120, (r.height / 2 - this.pan[1]) / this.zoom - 60)); } }, h('span', {}, d.title), late && h('small', {}, `${d.since}+`)); })] : null;
+      return rows.length ? [h('h4', {}, name), rows.map(([type, d]) => { const late = d.since && !this.v.since(d.since); return h('button', { class: `pnode g-${g}`, draggable: 'true', disabled: false, title: [d.about, late ? `Needs ${d.since} or newer` : ''].filter(Boolean).join('\n'), ondragstart: (e) => e.dataTransfer.setData('text/x-node', type), onclick: () => { const r = this.board.getBoundingClientRect(); const near = this.sel.size === 1 && this.node([...this.sel][0]); const free = near && NODES[near.type].out.find(([p, t]) => t === 'exec' && !this.graph.links.some((l) => l.from === near.id && l.out === p)), takes = NODES[type].in.some(([, t]) => t === 'exec'); if (free && takes && type !== 'note') this.place(type, ...this.spot(near.x + 300, near.y), { id: near.id, dir: 'out', pin: free[0], type: 'exec' }); else this.place(type, ...this.spot((r.width / 2 - this.pan[0]) / this.zoom - 120, (r.height / 2 - this.pan[1]) / this.zoom - 60)); } }, h('span', {}, d.title), late && h('small', {}, `${d.since}+`)); })] : null;
     }));
   }
   /** Ask what to do when script and graph have gone different ways. */

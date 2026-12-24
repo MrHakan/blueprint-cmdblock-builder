@@ -42,17 +42,14 @@ export class ScriptEditor {
     this.problems = checkScript(this.doc, this.game, this.v, { names: this.names });
     const byLine = new Map();
     for (const p of this.problems) { if (!byLine.has(p.line)) byLine.set(p.line, []); byLine.get(p.line).push(p); }
-    let n = 0;
     this.doc.lines.forEach((info, i) => {
-      if (info.role === 'heading') n = 0;
       const mine = byLine.get(i) || [], it = info.item;
-      if (it) n++;
       const gutter = it ? (info.kind === 'chat' ? 'chat' : this.v.chains ? `${it.type}${it.conditional ? 'C' : ''}` : 'I') : info.role === 'sign' ? 'sign' : '';
-      const key = JSON.stringify([info.raw, info.role, info.kind, gutter, n, info.colours, info.tokens, mine.map((p) => [p.start, p.end, p.severity])]);
+      const key = JSON.stringify([info.raw, info.role, info.kind, gutter, i, info.colours, info.tokens, mine.map((p) => [p.start, p.end, p.severity])]);
       let el = this.paint.children[i];
       if (el && this.cache[i] === key) return;
       this.cache[i] = key;
-      const fresh = this.line(info, mine, gutter, it ? n : '');
+      const fresh = this.line(info, mine, gutter, i + 1);
       if (el) el.replaceWith(fresh); else this.paint.append(fresh);
     });
     while (this.paint.children.length > this.doc.lines.length) this.paint.lastChild.remove();

@@ -55,9 +55,9 @@ export class Tools {
     const set = (k) => (x) => { o[k] = x; show(); }, box = (k, props = {}) => { const i = h('input', { type: 'text', autocomplete: 'off', spellcheck: 'false', value: o[k] ?? '', oninput: () => set(k)(i.value.trim()), ...props }); return i; }, num = (k, label) => box(k, { inputmode: 'decimal', 'aria-label': label, placeholder: label, class: 'n' });
     const rows = h('div', { class: 'tscores' }), scores = () => clear(rows, o.scores.map((s, i) => { const part = (k, label, cls) => { const x = h('input', { type: 'text', value: s[k] ?? '', placeholder: label, 'aria-label': `Score ${i + 1}: ${label}`, class: cls, oninput: () => { s[k] = x.value.trim(); show(); } }); return x; }; return h('div', { class: 'pair' }, part('name', 'objective', ''), part('min', 'from', 'n'), part('max', 'to', 'n')); }), h('button', { class: 'link', onclick: () => { o.scores.push({}); scores(); } }, 'Another score'));
     scores(); show();
-    const any = ['', 'any'];
+    const any = ['', 'any'], who = choose(WHO, o.who, set('who'));      // only entities have a kind, so asking for one picks them
     return h('div', { class: 'two' }, h('div', { class: 'tform' },
-      field('Who', choose(WHO, o.who, set('who'))), field('Kind', this.idField('entity_type', o.type || '', set('type'), 'zombie, or !player for all but')),
+      field('Who', who), field('Kind', this.idField('entity_type', o.type || '', (x) => { if (x && ['a', 'p', 'r'].includes(o.who)) who.value = o.who = 'e'; set('type')(x); }, 'zombie, or !player for all but')),
       h('div', { class: 'tf' }, h('span', {}, 'Distance'), h('div', { class: 'pair' }, num('near', 'from'), num('far', 'to'))),
       field('Tags', box('tags', { placeholder: 'boss !dead' })), field('Name', box('name')), field('Team', box('team')),
       field('Game mode', choose([any, ...MODES, ...MODES.map((m) => [`!${m}`, `not ${m}`])], o.mode || '', set('mode'))),

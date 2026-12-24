@@ -15,10 +15,10 @@ export class Drawing {
     this.canvas = h('canvas', { role: 'img', 'aria-label': 'Drawing of the build' });
     this.label = h('div', { class: 'blabel', hidden: true });
     this.facing = h('div', { class: 'compass', role: 'group', 'aria-label': 'Build direction' }, FACINGS.map((f) => h('button', { 'data-f': f, title: `Build towards the ${f}`, onclick: () => onFacing(f) }, f[0].toUpperCase())));
-    this.wrap = h('input', { type: 'number', min: '0', max: '64', step: '1', 'aria-label': 'Fold chains after this many blocks', oninput: () => onWrap(Math.max(0, parseInt(this.wrap.value, 10) || 0)) });
+    this.wrap = h('input', { type: 'number', min: '2', max: '64', step: '1', title: 'From 2 to 64. Leave it empty for one long row', 'aria-label': 'Start a new row after this many blocks', oninput: () => { const n = parseInt(this.wrap.value, 10); if (!(n < 2 || n > 64)) onWrap(n || 0); }, onchange: () => { const n = parseInt(this.wrap.value, 10), good = n ? Math.min(64, Math.max(2, n)) : 0; this.wrap.value = good || ''; onWrap(good); } });
     this.block = h('dl', { class: 'titleblock' });
     this.empty = h('p', { class: 'dempty' }, 'Your build is drawn here. Add a heading such as # Controller and a command under it.');
-    root.append(this.canvas, this.empty, this.label, h('div', { class: 'dtools' }, h('div', { class: 'tool' }, h('span', {}, 'Build towards'), this.facing), h('label', { class: 'tool fold' }, h('span', {}, 'Fold after'), this.wrap)), this.block);
+    root.append(this.canvas, this.empty, this.label, h('div', { class: 'dtools' }, h('div', { class: 'tool' }, h('span', {}, 'Build towards'), this.facing), h('label', { class: 'tool fold' }, h('span', {}, 'New row after'), this.wrap, h('span', {}, 'blocks'))), this.block);
     const c = this.canvas; let last = null, moved = 0;
     c.addEventListener('pointerdown', (e) => { c.setPointerCapture(e.pointerId); last = [e.clientX, e.clientY, e.shiftKey || e.button === 1]; moved = 0; });
     c.addEventListener('pointermove', (e) => {

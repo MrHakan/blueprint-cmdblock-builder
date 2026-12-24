@@ -12,7 +12,7 @@ execute if score #roll rnd matches 3 run say You rolled a three
 execute if score #roll rnd matches 4 run say You rolled a four
 execute if score #roll rnd matches 5 run say Jackpot!
 ` },
-  { name: 'Double jump boots', from: '1.20.5', to: '1.21.4', about: 'A named item that does something while worn.', text: `# In chat
+  { name: 'Spring boots', from: '1.20.5', to: '1.21.4', about: 'Boots with a name of their own: whoever wears them jumps high and lands softly.', text: `# In chat
 give @p golden_boots[custom_name='{"text":"Spring Boots","color":"gold","italic":false}',custom_data={spring:1b},unbreakable={}]
 
 # Controller Boots
@@ -28,7 +28,7 @@ execute as @a[scores={mined=100..}] at @s run playsound minecraft:entity.player.
 execute as @a[scores={mined=100..}] run give @s minecraft:diamond 1
 scoreboard players remove @a[scores={mined=100..}] mined 100
 ` },
-  { name: 'Safe zone', from: '1.13', about: 'Clears monsters around a marked spot and tells you when you enter.', text: `# In chat
+  { name: 'Safe zone', from: '1.13', about: 'Clears zombies, skeletons and creepers around a marked spot and tells you when you enter.', text: `# In chat
 summon minecraft:armor_stand ~ ~ ~5 {Tags:["safezone"],Invisible:1b,Marker:1b,NoGravity:1b}
 
 # Controller Safe zone
