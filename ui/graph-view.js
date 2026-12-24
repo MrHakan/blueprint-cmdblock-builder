@@ -143,7 +143,7 @@ export class GraphView {
   wires() {
     this.svg.replaceChildren(...this.graph.links.map((l) => {
       const a = this.pinAt(l.from, 'out', l.out), b = this.pinAt(l.to, 'in', l.in); if (!a || !b) return '';
-      const type = pinType(this.node(l.from).type, 'out', l.out), d = this.curve(a, b), g = s('g', { class: `wire p-${type}` }, s('path', { d, class: 'fat' }), s('path', { d }));
+      const type = pinType(this.node(l.from).type, 'out', l.out), d = this.curve(a, b), g = s('g', { class: `wire p-${type}` }, s('path', { d, class: 'fat' }), s('path', { class: 'cut', d: `M${(a[0] + b[0]) / 2 - 5},${(a[1] + b[1]) / 2 - 5} l10,10 m0,-10 l-10,10` }), s('path', { d }));
       g.addEventListener('click', () => this.edit(() => { this.graph.links = this.graph.links.filter((x) => x !== l); this.rebuild(); }));
       g.append(s('title', {}, 'Click to disconnect'));
       return g;
@@ -189,6 +189,7 @@ export class GraphView {
     board.addEventListener('wheel', (e) => { if (e.target.closest('textarea') && document.activeElement === e.target) return; e.preventDefault(); const r = board.getBoundingClientRect(); if (e.ctrlKey || !e.shiftKey) this.zoomBy(Math.exp(-e.deltaY * 0.0014), [e.clientX - r.left, e.clientY - r.top]); else { this.pan[0] -= e.deltaY; this.move(); } }, { passive: false });
     board.addEventListener('contextmenu', (e) => e.preventDefault());
     board.addEventListener('pointerdown', (e) => {
+      if (e.button === 0 && e.target.closest('.wire')) return;   // a captured pointer would keep the click from the wire
       const pin = e.target.closest('.pin'), card = e.target.closest('.card');
       if (pin && e.button === 0) {
         e.preventDefault(); const id = Number(card.dataset.id); let from = { id, dir: pin.dataset.dir, pin: pin.dataset.pin, type: pin.dataset.type };
