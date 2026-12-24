@@ -84,7 +84,7 @@ test('a script makes a graph that makes the same script', () => {
   same('# In chat\n#no space\n/say with a slash\n\n#setup: odd heading\n[birch_sign] one\n[sign] two\n[RUN][red_wool] say x\n[IUA] say y\n[CCN][oak_button] say z\n# the end\n#\n');
 });
 test('every example and any mix of lines comes back from the graph unchanged', () => {
-  for (const e of EXAMPLES) { const src = `${e.text.trim()}\n`; assert.equal(compile(graphFromScript(src), V('26.4.1'), game, tables).script, src, e.name); }
+  for (const e of EXAMPLES.filter((x) => x.text)) { const src = `${e.text.trim()}\n`; assert.equal(compile(graphFromScript(src), V('26.4.1'), game, tables).script, src, e.name); }
   const LINES = ['say a', '/say b', '[CCA] say c', '[CUA] say d', '[RUN] say e', '[button] say f', '[CCN][lever] say g', '[red_wool] say h', '[sign] i | j', '[birch_sign] k', '# note', '#note', '# :', '', '', '# Setup', '# Controller Gate', '# Command block', '# Manual - x', '# In chat', '[what] say l', '[rca]say m'];
   let seed = 7; const pick = () => LINES[(seed = (seed * 48271) % 2147483647) % LINES.length];
   for (let i = 0; i < 3000; i++) {

@@ -115,9 +115,35 @@ function coords(r, ctx, n, { local = true, int = false } = {}) {
 const value = (r, ctx, mode = ctx.v.snbt) => parseValue(r, mode, { token: ctx.tok, single: ctx.v.singleQuotes, quoteOnly: ctx.v.escapes === 'quote-only' });
 function nbt(r, ctx) {
   if (r.peek() !== '{') r.fail('NBT starts with {');
+  const summoned = /(^|[\s/])summon( \S+){4} $/.test(ctx.text?.slice(0, r.pos) || '');
   const n = value(r, ctx);
   blockStateKeys(n, ctx);
+  if (summoned) entityKeys(n, ctx);
   return n;
+}
+/** Keys of an entity's own data that came with a version: [new, since, what it was before]. */
+const ENTITY_KEYS = [
+  ['attributes', '1.21', ['Attributes']],
+  ['equipment', '1.21.5', ['ArmorItems', 'HandItems', 'body_armor_item', 'SaddleItem']],
+  ['drop_chances', '1.21.5', ['ArmorDropChances', 'HandDropChances']],
+  ['fall_distance', '1.21.5', ['FallDistance']],
+];
+/** The game skips a key it does not know without a word: the mob appears, but bare-handed or with its usual health. */
+function entityKeys(n, ctx) {
+  if (n.k !== 'compound') return;
+  const say = (s, k, message, code = 'version') => ctx.issue(s, s + k.length + (/["']/.test(ctx.text[s]) ? 2 : 0), message, { code, severity: 'warning' });
+  for (const [k, x, s] of n.entries) {
+    for (const [now, since, before] of ENTITY_KEYS) {
+      if (k === now && !ctx.v.since(since)) say(s, k, `${k} needs ${since}. Before that it is ${before.slice(0, 2).join(' and ')}`);
+      if (before.includes(k) && ctx.v.since(since)) say(s, k, `${k} became ${now} in ${since}`);
+    }
+    if (k === 'attributes' && x.k === 'list' && ctx.v.since('1.21')) for (const a of x.items) { const id = field(a, 'id'); if (id?.k === 'string') checkId({ ...ctx, issue: (from, to, message, extra) => ctx.issue(from, to, message, { ...extra, severity: 'warning' }) }, 'attribute', id.v, id.s, id.e); }
+    if (k === 'CustomName') {
+      if (ctx.v.text === 'json' && x.k !== 'string') say(s, k, 'CustomName is a quoted JSON string before 1.21.5', 'text');
+      if (ctx.v.text === 'snbt' && x.k === 'string' && /^\s*(\{.*\}|\[.*\]|".*")\s*$/s.test(x.v)) say(s, k, 'Since 1.21.5 this shows the JSON itself. Write CustomName without the outer quotes', 'text');
+    }
+    if (k === 'Passengers' && x.k === 'list') x.items.forEach((y) => entityKeys(y, ctx));
+  }
 }
 /** {Name:…} inside a block state became {id:…} in 26.3, everywhere entities carry blocks. */
 function blockStateKeys(n, ctx) {

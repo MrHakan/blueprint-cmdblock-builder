@@ -82,3 +82,20 @@ test('no registry is empty in one version and full in the ones around it', () =>
   const all = game.timeline.all(); for (const reg of Object.keys(game.reg.maps)) { const n = all.map((v) => game.reg.list(reg, v.index).length), from = n.findIndex(Boolean), to = n.findLastIndex(Boolean); for (let i = from; i <= to; i++) assert.ok(n[i], `${reg} is empty in ${all[i].id}`); }
   assert.ok(game.reg.list('worldgen/structure', V('1.21.1').index).includes('trial_chambers'));
 });
+
+test('data for a summoned mob is judged by the version it was written for', () => {
+  const says = (cmd, id) => game.commands.check(cmd, V(id)).problems.map((p) => `${p.severity} ${p.code}`);
+  const at = (nbt) => `execute as @a at @s run summon zombie ~ ~ ~ ${nbt}`, W = ['warning version'], T = ['warning text'];
+  for (const [nbt, id, want] of [
+    ['{equipment:{head:{id:"iron_helmet",count:1}}}', '1.21.4', W], ['{equipment:{head:{id:"iron_helmet",count:1}}}', '1.21.5', []],
+    ['{HandItems:[{id:"bow",count:1},{}]}', '1.21.4', []], ['{HandItems:[{id:"bow",count:1},{}]}', '1.21.5', W],
+    ['{drop_chances:{head:0f}}', '1.21.4', W], ['{drop_chances:{head:0f}}', '26.4.1', []],
+    ['{attributes:[{id:"max_health",base:40d}]}', '1.20.6', W], ['{attributes:[{id:"max_health",base:40d}]}', '1.21.1', W], ['{attributes:[{id:"max_health",base:40d}]}', '1.21.2', []],
+    ['{attributes:[{id:"generic.max_health",base:40d}]}', '1.21.1', []], ['{Attributes:[{Name:"generic.max_health",Base:40d}]}', '1.20.6', []], ['{Attributes:[{Name:"generic.max_health",Base:40d}]}', '1.21', W],
+    ['{CustomName:{text:"Bob"}}', '1.21.4', T], ['{CustomName:{text:"Bob"}}', '1.21.5', []], [`{CustomName:'{"text":"Bob"}'}`, '1.21.4', []], [`{CustomName:'{"text":"Bob"}'}`, '1.21.5', T], ['{CustomName:"Bob"}', '1.21.5', []],
+    ['{Passengers:[{id:"skeleton",equipment:{}}]}', '1.21.4', W],
+  ]) assert.deepEqual(says(at(nbt), id), want, `${id} ${nbt}`);
+  // the same words in somebody's own data mean nothing
+  assert.deepEqual(says('data merge storage my:data {equipment:{},Attributes:[]}', '1.21.4'), []);
+  assert.deepEqual(says('execute summon zombie run data merge storage my:data {equipment:{}}', '1.21.4'), []);
+});

@@ -59,6 +59,16 @@ export class Codex {
     const kind = KINDS.map(([k]) => k).filter((k) => path === k || path.startsWith(`${k}/`)).sort((a, b) => b.length - a.length)[0]; if (!kind) return;
     const id = path.slice(kind.length + 1), hit = id && this.all(kind).find(([x]) => x === id); this.kind = kind;
     if (hit && !(this.sel?.kind === kind && this.sel.id === id)) this.pick(kind, id, hit[1]); else this.render();
+    if (hit) this.reveal();
+  }
+  /** Bring the chosen entry into view in the list, which starts out with only its first rows. */
+  reveal() {
+    const s = this.sel, place = () => this.find(s.kind).findIndex(([x]) => x === s.id);
+    if (place() < 0 && this.query) { this.query = this.input.value = ''; this.render(); }
+    const at = place(); if (at < 0) return;                                            // this version does not have it
+    if (at >= this.limit) { this.limit = at + 60; this.render(); }
+    const row = this.list.querySelector('[aria-pressed=true]').getBoundingClientRect(), box = this.list.getBoundingClientRect();
+    if (row.top < box.top || row.bottom > box.bottom) this.list.scrollTop += row.top - box.top - (box.height - row.height) / 2;
   }
   /** The first version whose commands know this kind of thing by name. */
   begins(kind) { this.starts ??= new Map(); if (!this.starts.has(kind)) this.starts.set(kind, Math.min(...this.all(kind).flatMap(([, r]) => r.map(([a]) => a)))); return this.starts.get(kind); }
@@ -87,7 +97,7 @@ export class Codex {
     const other = name ? this.all(s.kind).filter(([x]) => x !== s.id && today(x) === name) : [];
     if (other.length) base.push(h('p', { class: 'aka' }, 'Other names: ', other.map(([x, r], i) => [i ? ', ' : '', h('button', { class: 'link', title: this.life(r), onclick: () => { this.sel = { kind: s.kind, id: x, r }; this.value = undefined; this.render(); } }, x), ` (${this.life(r).toLowerCase()})`])));
     if (s.kind === 'sound_event') extra.push(this.tune(s, has));
-    if (book?.sound) extra.push(h('p', { class: 'aka' }, 'The particle itself is silent. In the game this sound goes with it: ', h('button', { class: 'link', onclick: () => { const r = this.all('sound_event').find(([x]) => x === book.sound)[1]; if (!r.some(([a, b]) => a <= v.index && v.index <= b)) this.only = this.filter.checked = false; hush(); this.query = this.input.value = ''; this.kind = 'sound_event'; this.tone = null; this.sel = { kind: 'sound_event', id: book.sound, r }; this.render(); this.hear(); } }, book.sound)));
+    if (book?.sound) extra.push(h('p', { class: 'aka' }, 'The particle itself is silent. In the game this sound goes with it: ', h('button', { class: 'link', onclick: () => { const r = this.all('sound_event').find(([x]) => x === book.sound)[1]; if (!r.some(([a, b]) => a <= v.index && v.index <= b)) this.only = this.filter.checked = false; hush(); this.query = this.input.value = ''; this.kind = 'sound_event'; this.tone = null; this.sel = { kind: 'sound_event', id: book.sound, r }; this.render(); this.reveal(); this.hear(); } }, book.sound)));
     if (has && s.kind === 'command') {
       const u = game.commands.usage(s.id, v);
       extra.push(h('h4', {}, `How to write it in ${v.id}`), this.ways(u), h('button', { onclick: () => this.onUse(`${s.id} `) }, 'Add to the script'));

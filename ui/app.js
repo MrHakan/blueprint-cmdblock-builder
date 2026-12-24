@@ -227,9 +227,11 @@ $('#examples').addEventListener('click', () => {
   const d = dialog('Examples', h('div', { class: 'exgrid' }, names.map((name) => {
     // the same example may be written in more than one way: take the one for this version, or the newest
     const ways = EXAMPLES.filter((x) => x.name === name), x = ways.find((w) => fits(w, mine)) || ways.at(-1), to = ways.at(-1).to, want = fits(x, mine) ? mine.id : x.to || timeline.latest.id;
-    return h('button', { class: 'ex', onclick: () => {
-      d.close(); const before = v.id; lent = want === mine.id ? null : { from: mine.id, to: want };
-      open({ name, script: x.text, version: want }, `Opened ${name}${want === mine.id ? (want === before ? '' : ` and went back to ${want}`) : `. It does not work in ${mine.id}, so the version is now ${want}`}`);
+    return h('button', { class: 'ex', onclick: async () => {
+      d.close(); let made = { script: x.text };
+      if (x.graph) try { made = { graph: readGraph(structuredClone(await loadFile(x.graph))), drawn: true }; show('graph'); } catch (e) { return toast(`${name} could not be opened. ${e.message}`, { tone: 'bad' }); }
+      const before = v.id; lent = want === mine.id ? null : { from: mine.id, to: want };
+      open({ name, ...made, version: want }, `Opened ${name}${want === mine.id ? (want === before ? '' : ` and went back to ${want}`) : `. It does not work in ${mine.id}, so the version is now ${want}`}`);
     } }, h('b', {}, name), h('span', {}, x.about), h('small', {}, to ? `${ways[0].from} to ${to}` : `${ways[0].from} and up`));
   })), { wide: true });
 });
