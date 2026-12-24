@@ -200,7 +200,7 @@ body:is([data-view='codex'], [data-view='learn'], [data-view='tools']) :is(.draw
 .board.panning { cursor: grabbing; }
 .world { position: absolute; transform-origin: 0 0; width: 0; height: 0; }
 .wires { position: absolute; overflow: visible; width: 1px; height: 1px; pointer-events: none; }
-.wires path { fill: none; stroke: var(--w); stroke-width: 2.5; } .wires .fat { stroke: transparent; stroke-width: 14; pointer-events: stroke; cursor: pointer; } .wire:hover path:last-of-type { stroke: var(--pencil); stroke-dasharray: 5 4; } .wires .drag { stroke-dasharray: 6 4; }
+.wires path { fill: none; stroke: var(--w); stroke-width: 2.5; } .wires .fat { stroke: transparent; stroke-width: 14; pointer-events: stroke; cursor: pointer; } .wire:hover path:last-of-type { stroke: var(--pencil); stroke-dasharray: 5 4; } .wires .drag { stroke-dasharray: 6 4; } .wires .cut { stroke: var(--pencil); display: none; } .wire:hover .cut { display: inline; } @media (hover: none) { .wires .cut { display: inline; } }
 .p-exec { --w: var(--ink); } .p-string { --w: var(--t-string); } .p-selector { --w: var(--impulse); } .p-position { --w: var(--t-number); } .p-number { --w: var(--t-number); } .p-nbt { --w: var(--t-key); } .p-item { --w: var(--t-id); } .p-component { --w: var(--repeat); }
 .card { position: absolute; width: 246px; background: var(--sheet); border: 1px solid var(--line); border-top: 4px solid var(--g); border-radius: 3px; font-size: 13.5px; }
 .card.sel { outline: 2px solid var(--mark); outline-offset: 1px; } .card.bad { border-color: var(--pencil); border-top-color: var(--g); }
