@@ -22,11 +22,11 @@ export const store = {
 };
 
 let box;
-export function toast(message, { undo, tone = '' } = {}) {
+export function toast(message, { undo, action, tone = '' } = {}) {
   box ??= document.body.appendChild(h('div', { class: 'toasts', role: 'status', 'aria-live': 'polite' }));
-  const el = h('div', { class: `toast ${tone}` }, h('span', {}, message), undo && h('button', { class: 'link', onclick: () => { undo(); el.remove(); } }, 'Undo'));
+  const el = h('div', { class: `toast ${tone}` }, h('span', {}, message), action && h('button', { class: 'link', onclick: () => { action[1](); el.remove(); } }, action[0]), undo && h('button', { class: 'link', onclick: () => { undo(); el.remove(); } }, 'Undo'));
   clear(box, el);
-  setTimeout(() => el.remove(), undo ? 8000 : 4000);
+  setTimeout(() => el.remove(), undo || action ? 8000 : 4000);
 }
 
 export function dialog(title, body, { wide = false } = {}) {

@@ -14,6 +14,8 @@ import { Drawing } from './drawing.js';
 import { Output } from './output.js';
 import { Ruler } from './ruler.js';
 import { Codex } from './codex.js';
+import { ScreenEditor } from './screen.js';
+import { KINDS, findLines, insertInto, replaceIn } from '../core/screen.js';
 import { EXAMPLES } from './examples.js';
 
 const SAVE = 'blueprint.project', PREFS = 'blueprint.prefs';
@@ -29,7 +31,7 @@ const { timeline } = game;
 setPictures(pictures);
 
 // ------------------------------------------------------------------------------------------ the project
-const blank = () => ({ name: '', version: timeline.latest.id, script: '', graph: null, facing: 'north', wrap: 0, quiet: null, egg: null, credit: null, drawn: false });
+const blank = () => ({ name: '', version: timeline.latest.id, script: '', graph: null, facing: 'north', wrap: 0, quiet: null, egg: null, credit: null, drawn: false, screen: null });
 const project = Object.assign(blank(), await firstProject());
 if (!timeline.has(project.version)) project.version = timeline.latest.id;
 let v = timeline.get(project.version), view = 'script';
@@ -58,7 +60,28 @@ const graph = new GraphView($('#graph'), { game, tables, suggest, onChange: (g, 
 const drawing = new Drawing($('#drawing'), { onPick: (b) => { if (view === 'graph') graph.focusLine(b.line); else { show('script'); editor.goto(b.line, 0, 0); } }, onFacing: (f) => { project.facing = f; changed(); }, onWrap: (n) => { project.wrap = n; changed(); } });
 const output = new Output($('#output'), { game, onOption: (k, x) => { project[k] = x; changed(); } });
 const ruler = new Ruler($('#ruler'), timeline, { onPick: (i) => setVersion(timeline.list[i].id) });
-const codex = new Codex($('#codex'), { game, onVersion: (i) => setVersion(timeline.list[i].id), onUse: (cmd) => { const text = project.script.replace(/\n*$/, '\n'); show('script'); editor.set(`${text === '\n' ? '' : text}${cmd}\n`, { keep: true }); const n = editor.value.split('\n').length - 2; editor.goto(n, 999); } });
+const codex = new Codex($('#codex'), { game, tables, onVersion: (i) => setVersion(timeline.list[i].id), onUse: (cmd) => { const text = project.script.replace(/\n*$/, '\n'); show('script'); editor.set(`${text === '\n' ? '' : text}${cmd}\n`, { keep: true }); const n = editor.value.split('\n').length - 2; editor.goto(n, 999); } });
+
+/** The Screen page. What it makes goes into the graph when the build is drawn as one, and into the script otherwise. */
+const inGraph = () => project.drawn && project.graph?.nodes?.length;
+const EVENT = { setup: 'setup', controller: 'controller', manual: 'manual', chat: 'chat_command' };
+const screen = new ScreenEditor($('#screen'), {
+  game, tables, state: () => (project.screen ??= {}), save: () => save(), script: () => project.script,
+  linked: (l) => (l.node ? !!inGraph() && graph.node(l.node)?.type === 'screen' : !inGraph() && findLines(project.script, l.lines) >= 0),
+  put(runs, kind, el, commands) {
+    if (inGraph()) {
+      let made; graph.edit(() => { const y = Math.max(0, ...graph.graph.nodes.map((n) => n.y)) + 300, a = graph.add(EVENT[runs], 60, y, runs === 'chat' ? {} : { title: KINDS[kind].name }), b = graph.add('screen', 380, y, { kind, el }); graph.link(a.id, 'Exec', b.id, 'Exec'); made = b.id; graph.rebuild(); });
+      toast(`${KINDS[kind].name} added to the graph`, { action: ['Show it', () => { show('graph'); graph.focusLine([...graph.result.lines].find(([, id]) => id === made)?.[0]); }] }); return { node: made };
+    }
+    const r = insertInto(project.script, runs, commands, KINDS[kind].name); write(r, `${KINDS[kind].name} added to the script`); return { lines: r.lines };
+  },
+  replace(link, kind, el, commands) {
+    if (link.node) { graph.edit(() => { graph.node(link.node).data = { kind, el }; graph.rebuild(); }); toast(`${KINDS[kind].name} updated in the graph`); return link; }
+    const r = replaceIn(project.script, link.lines, commands); if (!r) return null; write(r, `${KINDS[kind].name} updated in the script`); return { lines: r.lines };
+  },
+});
+function write(r, message) { const before = project.script; project.drawn = false; project.script = r.script; editor.set(r.script, { keep: true }); changed(); toast(message, { action: ['Show it', () => { show('script'); editor.goto(r.at, 0, 0); }], undo: () => { project.script = before; editor.set(before, { keep: true }); changed(); if (view === 'screen') screen.render(); } }); }
+graph.onScreen = (n) => { screen.load(KINDS[n.data.kind] ? n.data.kind : 'title', n.data.el || {}, { node: n.id }); show('screen'); };
 
 // ------------------------------------------------------------------------------------------ painting
 const options = () => ({ facing: project.facing, wrap: project.wrap, quiet: project.quiet, credit: project.credit, egg: project.egg && v.chains ? (v.states && game.reg.has('item', project.egg, v.index) !== true ? 'bat_spawn_egg' : project.egg) : null });
@@ -95,7 +118,7 @@ function changed() { save(); paintSoon(); weigh(); }
 
 function setVersion(id) {
   project.version = id; v = timeline.get(id);
-  ruler.show(v.index); graph.setVersion(v); codex.setVersion(v);
+  ruler.show(v.index); graph.setVersion(v); codex.setVersion(v); screen.setVersion(v);
   if (project.drawn && project.graph) { project.script = graph.result.script; editor.set(project.script); }
   editor.setVersion(game, v); paint(); save(); weigh(); if (compat) ruler.paint(compat);
 }
@@ -139,6 +162,7 @@ function show(name) {
   for (const p of document.querySelectorAll('[data-view-panel]')) p.hidden = p.dataset.viewPanel !== name;
   suggest.hide();
   if (name === 'codex') codex.open();
+  if (name === 'screen') screen.open(); else screen.close();
   if (name === 'script') { editor.fit(); status(); }
   if (name === 'graph') {
     const has = project.graph?.nodes?.length;
@@ -159,7 +183,7 @@ function open(p, message) {
   const before = structuredClone(project);
   Object.assign(project, blank(), p); if (!timeline.has(project.version)) project.version = v.id;
   nameBox.value = project.name; v = timeline.get(project.version);
-  graph.v = v; graph.load(project.graph || { version: 2, nodes: [], links: [] }); editor.v = v; editor.game = game; editor.set(project.script); setVersion(project.version); show(view === 'codex' ? 'script' : view);
+  graph.v = v; graph.load(project.graph || { version: 2, nodes: [], links: [] }); editor.v = v; editor.game = game; editor.set(project.script); setVersion(project.version); show(view === 'codex' || view === 'screen' ? 'script' : view);
   if (message) toast(message, { undo: () => open(before) });
 }
 $('#new').addEventListener('click', () => open({ version: v.id }, 'Started a new project'));
@@ -196,7 +220,7 @@ editor.game = game; editor.v = v; editor.area.value = project.script; graph.v = 
 if (project.graph) graph.load(project.graph, { fit: false });
 setVersion(project.version);
 $('#loading').remove(); document.body.classList.add('ready');
-show(!shared && location.hash === '#graph' ? 'graph' : location.hash === '#codex' ? 'codex' : 'script');
+show(!shared && location.hash === '#graph' ? 'graph' : /^#(codex|screen)$/.test(location.hash) ? location.hash.slice(1) : 'script');
 if (shared) toast('Opened from a link');
 addEventListener('hashchange', async () => { if (!location.hash.startsWith('#p=')) return; try { const p = fromShare(await unpack(location.hash.slice(3))); history.replaceState(null, '', location.pathname); open(p, 'Opened from a link'); } catch (e) { toast(e.message, { tone: 'bad' }); } });
-window.blueprint = { game, project, editor, graph, drawing, output, setVersion, show };
+window.blueprint = { game, project, editor, graph, drawing, output, screen, setVersion, show };

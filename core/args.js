@@ -219,7 +219,7 @@ function map(r, ctx, read) {
 }
 function entity(r, ctx, p) {
   if (r.peek() === '@') return selector(r, ctx, { players: p.type === 'players', single: p.amount === 'single' });
-  const s = r.pos, w = r.while(/[^\s]/);
+  const s = r.pos, w = r.while(/[^ \t\r\n]/);
   ctx.hint(s, r.pos, () => ['@a', '@p', '@r', ...(ctx.v.since('1.8') ? ['@e'] : []), ...(ctx.v.selfSelector ? ['@s'] : []), ...(ctx.v.nearestSelector ? ['@n'] : [])], 'target');
   if (!w) r.fail('Missing a target');
   if (/^[0-9a-fA-F]+(-[0-9a-fA-F]+){4}$/.test(w)) ctx.tok('number', s, r.pos);
@@ -348,7 +348,7 @@ function nbtPath(r, ctx) {
   if (r.pos === s) r.fail('Missing an NBT path');
 }
 function slot(r, ctx, list) {
-  const s = r.pos, w = r.while(/[^\s]/);
+  const s = r.pos, w = r.while(/[^ \t\r\n]/);
   ctx.hint(s, r.pos, () => list, 'slot');
   if (!w) r.fail('Missing a slot, such as weapon.mainhand');
   if (w.startsWith('slot.')) r.fail(`Slots lost their slot. prefix in 1.13`, s, r.pos, { replace: w.slice(5) });
@@ -356,11 +356,11 @@ function slot(r, ctx, list) {
   ctx.tok('keyword', s, r.pos);
 }
 const inline = (reg) => (r, ctx) => (/[{[]/.test(r.peek()) ? value(r, ctx) : id(r, ctx, reg));
-const word = (what, type = 'name', re = /[^\s]/) => (r, ctx) => { const s = r.pos, w = r.while(re); if (!w) r.fail(`Missing ${what}`); ctx.tok(type, s, r.pos); return w; };
+const word = (what, type = 'name', re = /[^ \t\r\n]/) => (r, ctx) => { const s = r.pos, w = r.while(re); if (!w) r.fail(`Missing ${what}`); ctx.tok(type, s, r.pos); return w; };
 const objective = (r, ctx) => { const s = r.pos, w = r.while(/[0-9A-Za-z_\-.+]/); ctx.hint(s, r.pos, () => ctx.names?.objectives || [], 'objective'); if (!w) r.fail('Missing a scoreboard objective'); ctx.tok('name', s, r.pos); };
 const holder = (r, ctx, p) => {
   if (r.peek() === '@') return selector(r, ctx, { single: p.amount === 'single' });
-  const s = r.pos, w = r.while(/[^\s]/);
+  const s = r.pos, w = r.while(/[^ \t\r\n]/);
   ctx.hint(s, r.pos, () => ['@s', '@a', '@p', '@e', '*', ...(ctx.names?.holders || [])], 'score holder');
   if (!w) r.fail('Missing a player, selector or #name');
   ctx.tok('name', s, r.pos);
@@ -401,8 +401,8 @@ export const PARSERS = {
   'minecraft:nbt_tag': (r, ctx) => { if (r.done) r.fail('Missing a value'); value(r, ctx); },
   'minecraft:nbt_path': nbtPath,
   'minecraft:objective': objective,
-  'minecraft:objective_criteria': (r, ctx) => { const s = r.pos, w = r.while(/[^\s]/); ctx.hint(s, r.pos, () => CRITERIA, 'criterion'); if (!w) r.fail('Missing a criterion, such as dummy'); if (!CRITERIA.slice(0, 11).includes(w) && !/^(teamkill|killedByTeam)\.[a-z_]+$/.test(w) && !/^[a-z0-9_.-]+:[a-z0-9_.\-/]+$/i.test(w)) r.fail(`${w} is not a criterion`, s, r.pos, nearest(CRITERIA, w) ? { replace: nearest(CRITERIA, w) } : undefined); ctx.tok('keyword', s, r.pos); },
-  'minecraft:operation': (r, ctx) => oneOf(r, ctx, ['=', '+=', '-=', '*=', '/=', '%=', '<', '>', '><'], 'an operation', /[^\s]/),
+  'minecraft:objective_criteria': (r, ctx) => { const s = r.pos, w = r.while(/[^ \t\r\n]/); ctx.hint(s, r.pos, () => CRITERIA, 'criterion'); if (!w) r.fail('Missing a criterion, such as dummy'); if (!CRITERIA.slice(0, 11).includes(w) && !/^(teamkill|killedByTeam)\.[a-z_]+$/.test(w) && !/^[a-z0-9_.-]+:[a-z0-9_.\-/]+$/i.test(w)) r.fail(`${w} is not a criterion`, s, r.pos, nearest(CRITERIA, w) ? { replace: nearest(CRITERIA, w) } : undefined); ctx.tok('keyword', s, r.pos); },
+  'minecraft:operation': (r, ctx) => oneOf(r, ctx, ['=', '+=', '-=', '*=', '/=', '%=', '<', '>', '><'], 'an operation', /[^ \t\r\n]/),
   'minecraft:particle': particle,
   'minecraft:scoreboard_slot': (r, ctx) => oneOf(r, ctx, ['list', 'sidebar', ...(ctx.v.since('1.20.2') ? ['below_name'] : ['belowName']), ...COLORS.map((c) => `sidebar.team.${c}`)], 'a display slot'),
   'minecraft:swizzle': (r, ctx) => { const s = r.pos, w = r.while(/[a-z]/); ctx.hint(s, r.pos, () => ['xyz', 'xz', 'y', 'x', 'z', 'xy', 'yz'], 'axes'); if (!/^(?!.*(.).*\1)[xyz]{1,3}$/.test(w)) r.fail('Expected axes such as xz', s, Math.max(r.pos, s + 1)); ctx.tok('keyword', s, r.pos); },
@@ -426,7 +426,7 @@ export const PARSERS = {
   'minecraft:time': (r, ctx, p) => { number(r, ctx, { min: p.min ?? undefined, what: 'a time such as 10s or 200' }); if (/[dst]/.test(r.peek())) { r.pos++; ctx.tok('number', r.pos - 1, r.pos); } },
   'minecraft:color': (r, ctx) => oneOf(r, ctx, [...COLORS, 'reset'], 'a colour', /[a-z_]/),
   'minecraft:team_color': (r, ctx) => oneOf(r, ctx, [...COLORS, 'reset'], 'a colour', /[a-z_]/),
-  'minecraft:hex_color': (r, ctx) => { const s = r.pos, w = r.while(/[^\s]/); if (!/^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(w)) r.fail('Expected a hex colour such as FF8800', s, Math.max(r.pos, s + 1)); ctx.tok('number', s, r.pos); },
+  'minecraft:hex_color': (r, ctx) => { const s = r.pos, w = r.while(/[^ \t\r\n]/); if (!/^#?([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(w)) r.fail('Expected a hex colour such as FF8800', s, Math.max(r.pos, s + 1)); ctx.tok('number', s, r.pos); },
   'minecraft:template_mirror': (r, ctx) => oneOf(r, ctx, ['none', 'front_back', 'left_right'], 'a mirror'),
   'minecraft:template_rotation': (r, ctx) => oneOf(r, ctx, ['none', 'clockwise_90', '180', 'counterclockwise_90'], 'a rotation'),
   'minecraft:heightmap': (r, ctx) => oneOf(r, ctx, ['world_surface', 'motion_blocking', 'motion_blocking_no_leaves', 'ocean_floor'], 'a heightmap'),
@@ -443,30 +443,30 @@ export const PARSERS = {
   'legacy:score_holder': (r, ctx) => holder(r, ctx, {}),
   'legacy:item': (r, ctx) => legacyId(r, ctx, 'item'),
   'legacy:block': (r, ctx) => legacyId(r, ctx, 'block'),
-  'legacy:block_data': (r, ctx) => { const s = r.pos, w = r.while(/[^\s]/); if (!/^(-?\d+|\*|[a-z_]+(=[a-z0-9_]+(,[a-z_]+=[a-z0-9_]+)*)?)$/.test(w) || (/[a-z*]/.test(w) && (!ctx.v.since('1.11') || !/[=*]|^default$/.test(w)))) r.fail(ctx.v.since('1.11') ? 'Expected a data value or states such as facing=north' : 'Expected a data value (0-15)', s, Math.max(r.pos, s + 1)); ctx.tok('number', s, r.pos); },
+  'legacy:block_data': (r, ctx) => { const s = r.pos, w = r.while(/[^ \t\r\n]/); if (!/^(-?\d+|\*|[a-z_]+(=[a-z0-9_]+(,[a-z_]+=[a-z0-9_]+)*)?)$/.test(w) || (/[a-z*]/.test(w) && (!ctx.v.since('1.11') || !/[=*]|^default$/.test(w)))) r.fail(ctx.v.since('1.11') ? 'Expected a data value or states such as facing=north' : 'Expected a data value (0-15)', s, Math.max(r.pos, s + 1)); ctx.tok('number', s, r.pos); },
   'legacy:nbt': (r, ctx) => nbt(r, ctx),
   'legacy:json': component,
   'legacy:int': (r, ctx) => number(r, ctx, { int: true, what: 'a whole number' }),
   'legacy:int_or_any': (r, ctx) => { if (r.peek() === '*') { r.pos++; ctx.tok('number', r.pos - 1, r.pos); } else number(r, ctx, { int: true }); },
-  'legacy:xp': (r, ctx) => { const s = r.pos, w = r.while(/[^\s]/); if (!/^-?\d+[lL]?$/.test(w)) r.fail('Expected an amount such as 100 or 5L', s, Math.max(r.pos, s + 1)); ctx.tok('number', s, r.pos); },
+  'legacy:xp': (r, ctx) => { const s = r.pos, w = r.while(/[^ \t\r\n]/); if (!/^-?\d+[lL]?$/.test(w)) r.fail('Expected an amount such as 100 or 5L', s, Math.max(r.pos, s + 1)); ctx.tok('number', s, r.pos); },
   'legacy:number': (r, ctx) => number(r, ctx),
-  'legacy:bool': (r, ctx) => oneOf(r, ctx, ['true', 'false'], 'true or false', /[^\s]/),
+  'legacy:bool': (r, ctx) => oneOf(r, ctx, ['true', 'false'], 'true or false', /[^ \t\r\n]/),
   'legacy:pos': (r, ctx) => coords(r, ctx, 3),
   'legacy:coord': (r, ctx) => coords(r, ctx, 1),
   'legacy:rotation': (r, ctx) => coords(r, ctx, 2),
   'legacy:word': word('a word'),
   'legacy:greedy': greedy,
-  'legacy:gamemode': (r, ctx) => oneOf(r, ctx, [...MODES.slice(0, ctx.v.since('1.8') ? 4 : 3), ...'0123'.slice(0, ctx.v.since('1.8') ? 4 : 3), 's', 'c', 'a', ...(ctx.v.since('1.8') ? ['sp'] : [])], 'a game mode', /[^\s]/),
-  'legacy:difficulty': (r, ctx) => oneOf(r, ctx, ['peaceful', 'easy', 'normal', 'hard', '0', '1', '2', '3', 'p', 'e', 'n', 'h'], 'a difficulty', /[^\s]/),
-  'legacy:gamerule': (r, ctx) => { const s = r.pos, w = r.while(/[^\s]/); ctx.hint(s, r.pos, () => ctx.reg.list('game_rule', ctx.v.index), 'game rule'); if (!w) r.fail('Missing a game rule'); ctx.tok('keyword', s, r.pos); checkId(ctx, 'game_rule', w, s, r.pos); },
+  'legacy:gamemode': (r, ctx) => oneOf(r, ctx, [...MODES.slice(0, ctx.v.since('1.8') ? 4 : 3), ...'0123'.slice(0, ctx.v.since('1.8') ? 4 : 3), 's', 'c', 'a', ...(ctx.v.since('1.8') ? ['sp'] : [])], 'a game mode', /[^ \t\r\n]/),
+  'legacy:difficulty': (r, ctx) => oneOf(r, ctx, ['peaceful', 'easy', 'normal', 'hard', '0', '1', '2', '3', 'p', 'e', 'n', 'h'], 'a difficulty', /[^ \t\r\n]/),
+  'legacy:gamerule': (r, ctx) => { const s = r.pos, w = r.while(/[^ \t\r\n]/); ctx.hint(s, r.pos, () => ctx.reg.list('game_rule', ctx.v.index), 'game rule'); if (!w) r.fail('Missing a game rule'); ctx.tok('keyword', s, r.pos); checkId(ctx, 'game_rule', w, s, r.pos); },
   'legacy:entity_type': (r, ctx) => { const s = r.pos, w = r.while(ctx.v.since('1.11') ? /[a-z_:]/ : /[A-Za-z]/); ctx.hint(s, r.pos, () => ctx.reg.list('entity_type', ctx.v.index), 'entity'); if (!w) r.fail('Missing an entity'); ctx.tok('id', s, r.pos); checkId(ctx, 'entity_type', w, s, r.pos); },
   'legacy:effect': (r, ctx) => legacyId(r, ctx, 'mob_effect', '1.8'),
   'legacy:enchantment': (r, ctx) => legacyId(r, ctx, 'enchantment', '1.8'),
-  'legacy:particle': (r, ctx) => { const s = r.pos, w = r.while(/[^\s]/); ctx.hint(s, r.pos, () => ctx.reg.list('particle_type', ctx.v.index), 'particle'); if (!w) r.fail('Missing a particle'); ctx.tok('id', s, r.pos); checkId(ctx, 'particle_type', w.replace(/_\d.*$/, ''), s, r.pos); },
-  'legacy:clone_mode': (r, ctx) => oneOf(r, ctx, ['normal', 'move', 'force'], 'a clone mode', /[^\s]/),
-  'legacy:masked_mode': (r, ctx) => oneOf(r, ctx, ['all', 'masked'], 'all or masked', /[^\s]/),
-  'legacy:stat': (r, ctx) => oneOf(r, ctx, ['AffectedBlocks', 'AffectedEntities', 'AffectedItems', 'QueryResult', 'SuccessCount'], 'a statistic', /[^\s]/),
-  'legacy:operation': (r, ctx) => oneOf(r, ctx, ['=', '+=', '-=', '*=', '/=', '%=', '<', '>', '><'], 'an operation', /[^\s]/),
+  'legacy:particle': (r, ctx) => { const s = r.pos, w = r.while(/[^ \t\r\n]/); ctx.hint(s, r.pos, () => ctx.reg.list('particle_type', ctx.v.index), 'particle'); if (!w) r.fail('Missing a particle'); ctx.tok('id', s, r.pos); checkId(ctx, 'particle_type', w.replace(/_\d.*$/, ''), s, r.pos); },
+  'legacy:clone_mode': (r, ctx) => oneOf(r, ctx, ['normal', 'move', 'force'], 'a clone mode', /[^ \t\r\n]/),
+  'legacy:masked_mode': (r, ctx) => oneOf(r, ctx, ['all', 'masked'], 'all or masked', /[^ \t\r\n]/),
+  'legacy:stat': (r, ctx) => oneOf(r, ctx, ['AffectedBlocks', 'AffectedEntities', 'AffectedItems', 'QueryResult', 'SuccessCount'], 'a statistic', /[^ \t\r\n]/),
+  'legacy:operation': (r, ctx) => oneOf(r, ctx, ['=', '+=', '-=', '*=', '/=', '%=', '<', '>', '><'], 'an operation', /[^ \t\r\n]/),
 };
 /** Numeric ids always work before the flattening; names need the version that introduced them. */
 function legacyId(r, ctx, reg, namesSince = '1.7.2') {

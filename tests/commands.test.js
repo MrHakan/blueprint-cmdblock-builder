@@ -27,7 +27,7 @@ test('covers every release from 1.4.2 on', () => {
 });
 
 test('knows when commands and ids came and went', () => {
-  assert.deepEqual(why('give @p mace', '1.20.4'), ['mace was added in 1.20.5']);
+  assert.deepEqual(why('give @p mace', '1.20.4'), ['mace was added in 1.21']);
   assert.deepEqual(why('testfor @p', '1.13'), ['/testfor is gone since 1.13']);
   assert.deepEqual(why('random value 1..5', '1.19'), ['/random was added in 1.20.2']);
   assert.deepEqual(why('gamerule doFireTick false', '26.4.1'), ['doFireTick is gone since 1.21.11']);

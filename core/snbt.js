@@ -10,9 +10,9 @@ export class Reader {
   get done() { return this.pos >= this.end; }
   peek(o = 0) { const i = this.pos + o; return i < this.end ? this.text[i] : ''; }
   next() { return this.pos < this.end ? this.text[this.pos++] : ''; }
-  ws() { while (this.pos < this.end && /\s/.test(this.text[this.pos])) this.pos++; }
+  ws() { while (this.pos < this.end && /[ \t\r\n\f]/.test(this.text[this.pos])) this.pos++; }
   while(re) { const s = this.pos; while (this.pos < this.end && re.test(this.text[this.pos])) this.pos++; return this.text.slice(s, this.pos); }
-  word() { return this.while(/[^\s]/); }
+  word() { return this.while(/[^ \t\r\n]/); }
   rest() { const s = this.text.slice(this.pos, this.end); this.pos = this.end; return s; }
   eat(ch) { if (this.peek() === ch) { this.pos++; return true; } return false; }
   need(ch, what) { if (!this.eat(ch)) this.fail(this.done ? `Missing ${ch}${what ? ` ${what}` : ''}` : `Expected ${ch}${what ? ` ${what}` : ''} but found ${this.peek()}`); }

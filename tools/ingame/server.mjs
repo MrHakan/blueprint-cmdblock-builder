@@ -19,7 +19,7 @@ export function jarFor(id) {
 }
 
 export class Server {
-  constructor(id, { java = 'java', eula = false, flat = 'FLAT', before } = {}) {
+  constructor(id, { java = 'java', eula = false, flat = 'FLAT', before, memory = '1500M' } = {}) {
     this.id = id; this.log = [];
     const cwd = path.resolve(WORK, id);
     fs.rmSync(cwd, { recursive: true, force: true });
@@ -28,7 +28,7 @@ export class Server {
     // Only written when the person running this passed --accept-eula. See https://aka.ms/MinecraftEULA
     if (eula) fs.writeFileSync(path.join(cwd, 'eula.txt'), 'eula=true\n');
     before?.(cwd);                                     // for example, to put a data pack in place
-    this.proc = spawn(java, ['-Xmx1500M', '-Djava.awt.headless=true', '-jar', jarFor(id), 'nogui'], { cwd });
+    this.proc = spawn(java, [`-Xmx${memory}`, '-Djava.awt.headless=true', '-jar', jarFor(id), 'nogui'], { cwd });
     const take = (d) => { for (const l of d.toString().split('\n')) if (l.trim()) this.log.push(l); };
     this.proc.stdout.on('data', take); this.proc.stderr.on('data', take);
     this.exited = new Promise((r) => this.proc.on('exit', r));

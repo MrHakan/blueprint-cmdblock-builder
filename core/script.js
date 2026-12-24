@@ -24,7 +24,8 @@ export function parseScript(text) {
   const open = (kind, line, title) => { section = { kind, line, title, gap: 0, items: [], signs: [] }; sections.push(section); return section; };
 
   text.replace(/\r/g, '').split('\n').forEach((raw, line) => {
-    const lead = raw.length - raw.trimStart().length, src = raw.trim();
+    // not trim(): a command may end in a blank letter that is part of a name
+    const lead = raw.match(/^[ \t\r]*/)[0].length, src = raw.slice(lead).replace(/[ \t\r]+$/, '');
     const info = { line, raw, role: 'blank', tokens: [] };
     lines.push(info);
     if (!src) { blanks++; return; }
