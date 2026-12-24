@@ -153,7 +153,8 @@ export class ScreenEditor {
   picture() {
     const c = this.canvas, W = c.clientWidth, H = c.clientHeight, dpr = Math.min(3, devicePixelRatio || 1), F = this.font; if (!W || !F || !this.shown) return;
     if (c.width !== Math.round(W * dpr) || c.height !== Math.round(H * dpr)) { c.width = Math.round(W * dpr); c.height = Math.round(H * dpr); }
-    const s = Math.max(1, Math.round((W * dpr) / 427)), g = c.getContext('2d'), w = Math.floor(c.width / s), hh = Math.floor(c.height / s), st = this.api.state(), els = this.els; this.unit = s / dpr; this.spots = []; this.moving = false;
+    // whole pixels look best, but a small stage would then hold less than the game's own window does
+    const whole = Math.max(1, Math.round((W * dpr) / 427)), s = (W * dpr) / whole < 410 ? (W * dpr) / 427 : whole, g = c.getContext('2d'), w = Math.floor(c.width / s), hh = Math.floor(c.height / s), st = this.api.state(), els = this.els; this.unit = s / dpr; this.spots = []; this.moving = false;
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height); g.imageSmoothingEnabled = false; g.setTransform(s, 0, 0, s, 0, 0);
     const big = !HUD.includes(this.kind), show = (k) => (k === this.kind || !st.hide.includes(k)) && this.v.since(KINDS[k].since);
     // hotbar, hearts, food: the frame everybody knows

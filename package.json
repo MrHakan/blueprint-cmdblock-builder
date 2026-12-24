@@ -1,5 +1,5 @@
 {
-    "name": "blueprint-command-gen",
+    "name": "command-blueprint",
     "version": "2.0.0",
     "description": "Build command block contraptions as text or as a graph, and export them for any version of Minecraft: Java Edition",
     "type": "module",
@@ -20,7 +20,7 @@
     "license": "MIT",
     "repository": {
         "type": "git",
-        "url": "https://github.com/MrHakan/blueprint-cmdblock-builder.git"
+        "url": "https://github.com/MrHakan/command-blueprint.git"
     },
     "engines": {
         "node": ">=20.11"

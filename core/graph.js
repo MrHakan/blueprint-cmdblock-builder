@@ -1,7 +1,7 @@
 // The node graph. Nodes describe what should happen; compile() writes it as script in the syntax of the
 // chosen version, so the same graph works for 1.8 and for the latest release.
 import { stringify } from './snbt.js';
-import { parseScript } from './script.js';
+import { parseScript, readHeading } from './script.js';
 import { writePlan } from './logic.js';
 import { commandsFor, KINDS } from './screen.js';
 
@@ -13,16 +13,19 @@ const io = (ins, outs = [['Command', TEXT]]) => ({ in: [['Exec', EXEC], ...ins],
 const f = (name, label, type, def, more = {}) => ({ name, label, type, default: def, ...more });
 const START = [f('title', 'Name', 'text', ''), f('sign', 'Sign text', 'text', '', { hint: 'Lines split by |' }), f('trigger', 'Start with', 'select', '', { options: [['', 'Nothing extra'], ['button', 'Button'], ['lever', 'Lever'], ['wool', 'Wool pad']] })];
 const TARGET = (d = '@a') => f('target', 'Who', 'target', d);
+// what a script had around a command that has no card of its own; only there when there is something in it
+const ABOVE = f('above', 'Lines above it', 'area', '', { show: (d) => /\S/.test(d.above || '') });
+const MODS = f('mods', 'Block settings', 'text', '', { show: (d) => !!d.mods });
 const COND = f('conditional', 'Only if the command before it worked', 'bool', false, { since: '1.9' });
 
 export const NODES = {
   // --- when
-  setup: { title: 'Setup', group: 'event', about: 'Runs once, as soon as the build is placed.', in: [], out: [['Exec', EXEC]], fields: START.slice(0, 2) },
-  controller: { title: 'Every tick', group: 'event', about: 'Runs 20 times a second.', in: [], out: [['Exec', EXEC]], fields: START.slice(0, 2) },
-  manual: { title: 'When powered', group: 'event', about: 'Runs when you press a button or power it with redstone.', in: [], out: [['Exec', EXEC]], fields: [START[0], START[1], { ...START[2], default: 'button' }] },
-  chat_command: { title: 'In chat', group: 'event', about: 'Runs once while building, without leaving a command block.', in: [['Exec', EXEC], ['Command', TEXT]], out: [['Exec', EXEC]], fields: [f('command', 'Command', 'command', '')] },
+  setup: { title: 'Setup', group: 'event', about: 'Runs once, as soon as the build is placed.', in: [], out: [['Exec', EXEC]], fields: [...START.slice(0, 2), ABOVE] },
+  controller: { title: 'Every tick', group: 'event', about: 'Runs 20 times a second.', in: [], out: [['Exec', EXEC]], fields: [...START.slice(0, 2), ABOVE] },
+  manual: { title: 'When powered', group: 'event', about: 'Runs when you press a button or power it with redstone.', in: [], out: [['Exec', EXEC]], fields: [START[0], START[1], { ...START[2], default: 'button' }, ABOVE] },
+  chat_command: { title: 'In chat', group: 'event', about: 'Runs once while building, without leaving a command block.', in: [['Exec', EXEC], ['Command', TEXT]], out: [['Exec', EXEC]], fields: [MODS, f('command', 'Command', 'command', ''), ABOVE, { ...ABOVE, name: 'under', label: 'Lines under the heading', show: (d) => /\S/.test(d.under || '') }] },
   command_block: { title: 'Command block', group: 'event', about: 'One block with its own settings. Without a line coming in, it starts a new chain.', in: [['Exec', EXEC], ['Command', TEXT]], out: [['Exec', EXEC], ['Output', TEXT]],
-    fields: [f('command', 'Command', 'command', ''), f('blockType', 'Block', 'select', 'Repeating', { options: ['Impulse', 'Chain', 'Repeating'] }), f('conditional', 'Conditional', 'bool', false), f('needsRedstone', 'Needs redstone', 'bool', false)] },
+    fields: [f('command', 'Command', 'command', ''), f('blockType', 'Block', 'select', 'Repeating', { options: ['Impulse', 'Chain', 'Repeating'] }), f('conditional', 'Conditional', 'bool', false), f('needsRedstone', 'Needs redstone', 'bool', false), ABOVE, { ...ABOVE, name: 'under', label: 'Lines under the heading', show: (d) => /\S/.test(d.under || '') }] },
 
   // --- flow
   if_condition: { title: 'If', group: 'flow', about: 'Asks once, then runs Yes or No, never both. Then goes on with After.', in: [['Exec', EXEC], ['Condition', TEXT]], out: [['True', EXEC], ['False', EXEC], ['After', EXEC]],
@@ -38,10 +41,10 @@ export const NODES = {
   loop: { title: 'Repeat', group: 'flow', about: 'Writes its body out several times. $(i) counts 1, 2, 3…', in: [['Exec', EXEC], ['Count', NUM]], out: [['Loop Body', EXEC], ['Completed', EXEC]], fields: [f('iterations', 'Times', 'number', 5, { min: 1, max: 200 }), f('variable', 'Counter name', 'text', 'i')] },
   sequence: { title: 'Sequence', group: 'flow', about: 'Follows Then 0 to its end, then Then 1, and so on.', in: [['Exec', EXEC]], out: [['Then 0', EXEC], ['Then 1', EXEC], ['Then 2', EXEC], ['Then 3', EXEC]], fields: [] },
   variable_set: { title: 'Set variable', group: 'flow', about: 'Remembers a value while the script is written. Use it as $(name) in any field.', in: [['Exec', EXEC], ['Value', TEXT]], out: [['Exec', EXEC]], fields: [f('name', 'Name', 'text', 'myVar'), f('value', 'Value', 'text', '')] },
-  note: { title: 'Note', group: 'flow', about: 'A comment in the script.', in: [['Exec', EXEC]], out: [['Exec', EXEC]], fields: [f('text', 'Text', 'area', 'What this part does')] },
+  note: { title: 'Note', group: 'flow', about: 'A comment. It can stand anywhere; between two cards it is written into the script too.', in: [['Exec', EXEC]], out: [['Exec', EXEC]], fields: [f('text', 'Text', 'area', 'What this part does')] },
 
   // --- commands
-  custom: { title: 'Any command', group: 'command', about: 'Any command the version has, with completion and checking.', ...io([]), fields: [f('command', 'Command', 'command', 'say Hello'), COND] },
+  custom: { title: 'Any command', group: 'command', about: 'Any command the version has, with completion and checking.', ...io([]), fields: [MODS, f('command', 'Command', 'command', 'say Hello'), COND, ABOVE] },
   say: { title: 'Say', group: 'command', ...io([['Message', TEXT]]), fields: [f('message', 'Message', 'text', 'Hello World!'), COND], run: (v, g) => `say ${g('Message', 'message')}` },
   tellraw: { title: 'Message', group: 'command', since: '1.7.2', ...io([['Target', SEL], ['Text', TEXT]]), fields: [TARGET(), f('text', 'Text', 'text', 'Hello!'), COND], run: (v, g, h) => `tellraw ${g('Target', 'target')} ${h.text(g('Text', 'text'))}` },
   screen: { title: 'On screen', group: 'command', about: 'A title, scoreboard, boss bar, sign, item or book made in the Screen editor. It is written anew for each version.', in: [['Exec', EXEC]], out: [['Exec', EXEC]], fields: [f('kind', 'Kind', 'screen', 'title')] },
@@ -330,7 +333,7 @@ export function compile(graph, v, game, tables) {
           if (text) plan.push({ k: 'cmd', node: n, text, ...(n.type === 'command_block' ? { conditional: d.conditional, block: d } : {}) });
           break;
         }
-        default: { const text = String(command(n, vars) || '').trim(); if (text) plan.push({ k: 'cmd', node: n, text, conditional: d.conditional }); else say(n, 'This card has no command yet'); }
+        default: { const text = String(command(n, vars) || '').replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, ''); if (text) plan.push({ k: 'cmd', node: n, text, conditional: d.conditional }); else say(n, 'This card has no command yet'); }
       }
       const pin = mainPin(n), after = pin ? from(id, pin) : [];
       if (after.length > 1) { each(pin); return [plan, vars]; }
@@ -356,17 +359,29 @@ export function compile(graph, v, game, tables) {
     const w = writePlan(plan.map((s) => (s.block ? { ...s, mods: '' } : s)), v, { kind: kind === 'chat' ? 'chat' : 'blocks', say: (node, m, soft) => say(node, m, soft) });
     w.needs.forEach((x) => needs.add(x));
     if (!w.lines.some((l) => !l.note)) continue;
-    const lines_ = w.lines, heading = { chat: '# In chat', block: '# Command block', setup: '# Setup', controller: '# Controller', manual: '# Manual' }[kind];
-    push(''); push(`${heading}${d.title && kind !== 'block' && kind !== 'chat' ? ` ${d.title}` : ''}`, n);
+    const lines_ = w.lines, { above, under, heading } = n.data, title = kind !== 'block' && kind !== 'chat' ? d.title : '';
+    // null means no line at all above the heading; nothing said means one empty line
+    if (above !== null) for (const t of String(above ?? '').split('\n')) push(/^\s*([#[]|$)/.test(t) ? t.trimEnd() : `# ${t}`, t.trim() ? n : undefined);
+    const wrote = heading && readHeading(heading), bare = heading === '' && kind === 'chat' && !out.some(Boolean);
+    if (!bare) push(wrote && wrote.kind === (kind === 'block' ? 'controller' : kind) && (kind === 'chat' || wrote.title === title) ? heading : `${{ chat: '# In chat', block: '# Command block', setup: '# Setup', controller: '# Controller', manual: '# Manual' }[kind]}${title ? ` ${title}` : ''}`, n);
     if (d.sign && kind !== 'chat') push(`[sign] ${d.sign}`, n);
     let first = true;
+    const over = new Set();
     for (const l of lines_) {
+      const more = own(n) && l.node === n ? under : l.node === n ? '' : l.node.data.above;
+      if (typeof more === 'string' && !over.has(l.node)) { over.add(l.node); if (more || l.node.data.gap) for (const t of more.split('\n')) push(besides(t), t.trim() ? l.node : undefined); }
       if (l.note) { push(`# ${headingLike(l.text) ? `: ${l.text}` : l.text}`, l.node); continue; }
       let mods = l.mods;
       const b = l.node.type === 'command_block' && blocks.get(l.node.id);
       if (b) {                                          // this card says exactly what its block is
         const type = !first && kind === 'block' && l.node !== n ? 'Chain' : b.blockType, mode = `${type[0]}${mods === '[CCA]' ? 'C' : 'U'}${b.needsRedstone ? 'N' : 'A'}`;
         mods = !first && mode === 'CUA' ? '' : `[${mode}]`;
+      }
+      const said = l.node.data.mods;
+      if (said && l === lines_.findLast((x) => x.node === l.node)) {   // settings someone wrote; only the tick box can change one
+        const c = kind === 'chat' ? /\[\s*[rci]c[an]\s*\]/i.test(said) : l.mods === '[CCA]' || (first && l.node.data.conditional);
+        mods = said.replace(/\[(\s*[rci])([uc])([an]\s*)\]/gi, (m, a, b, z) => (/c/i.test(b) === c ? m : `[${a}${c ? 'C' : 'U'}${z}]`));
+        if (c && !/\[\s*[rci]c[an]\s*\]/i.test(mods)) mods = `[CCA]${mods}`;
       }
       const trigger = first && d.trigger && !own(n) ? `[${d.trigger}]` : '';
       push(`${mods}${trigger}${mods || trigger ? ' ' : ''}${l.text.replace(/\s*\n\s*/g, ' ')}`, l.node); first = false;
@@ -382,37 +397,60 @@ export function compile(graph, v, game, tables) {
   for (const n of nodes.values()) {
     if (run.has(n.id) || used.has(n.id)) continue;
     const linked = graph.links.some((l) => (l.from === n.id && nodes.has(l.to)) || (l.to === n.id && nodes.has(l.from)));
-    if (NODES[n.type].group === 'data') continue;
+    if (NODES[n.type].group === 'data' || (n.type === 'note' && !linked)) continue;   // a note may stand anywhere
     if (!led.has(n.id)) say(n, linked ? 'Nothing leads to this card, so it never runs' : 'Not connected, so it does nothing');
   }
+  if (out.length && graph.tail) out.push(...graph.tail.split('\n'));
   return { script: out.length ? `${[...script, ...out].join('\n')}\n` : '', issues, lines: at };
 }
 /** A note must not be mistaken for a section heading. */
+const besides = (t) => (!t.trim() ? '' : readHeading(t) ? `# : ${t.trim().replace(/^#\s*/, '')}` : /^\s*[#[]/.test(t) ? t.trimEnd() : `# ${t}`);
 const headingLike = (t) => /^(in chat|setup|controller|command blocks?|manual)\b/i.test(t.trim());
 
 // ---------------------------------------------------------------------------------------------- import
-/** Lay a script out as nodes: one column of cards per section, commands left to right. */
+/** Lay a script out as nodes: one column of cards per section, commands left to right. Whatever has no card
+ *  of its own (comments, more signs, unusual block settings) stays on the card it belongs to, so that
+ *  compile() writes the very same script again. */
 export function graphFromScript(text) {
   const doc = parseScript(text), nodes = [], links = [];
-  let y = 60, id = 0;
+  let y = 60, id = 0, done = 0;                         // every line before `done` is on some card
   const add = (type, x, data) => { nodes.push({ id: ++id, type, x, y, data }); return id; };
-  for (const s of doc.sections) {
-    if (!s.items.length) continue;
-    let prev = null, x = 60, items = s.items;
-    if (s.kind === 'chat') { prev = add('chat_command', x, { command: items[0].source }); items = items.slice(1); } else {
-      const first = s.items[0], trigger = first.trigger ? first.trigger.id.replace(/^stone_button$/, 'button') : first.wool ? 'wool' : '';
-      const plain = { setup: 'IA', controller: 'RA', manual: 'IN' }[s.kind], mine = first.type + (first.auto || trigger ? 'A' : 'N');
-      if (first.explicit && mine !== plain) { prev = add('command_block', x, { command: first.source, blockType: { I: 'Impulse', R: 'Repeating', C: 'Chain' }[first.type], conditional: first.conditional, needsRedstone: !first.auto }); items = items.slice(1); } else prev = add(s.kind, x, { title: s.title, sign: s.signs.find((g) => g.before === 0)?.text.join(' | ') || '', ...(s.kind === 'manual' ? { trigger } : {}) });
+  const upTo = (line) => { const l = doc.lines.slice(done, line).map((i) => i.raw.trimEnd()); done = line + 1; return l; };
+  const over = (l, as = 'above') => (l.length ? { [as]: l.join('\n'), ...(l.length === 1 && !l[0] ? { gap: true } : {}) } : {});
+  const BLOCK = { I: 'Impulse', R: 'Repeating', C: 'Chain' };
+  // a block with settings of its own gets the card for it, unless that card could not say all of it
+  const card = (item, x, l) => {
+    const m = item.mods, chat = headOf.kind === 'chat', own = !chat && /^\[[RCI][UC][AN]\]$/.test(m) && m !== '[CUA]' && m !== '[CCA]' && item !== headOf.items[0];
+    return own && !plainBlock ? add('command_block', x, { command: item.written, blockType: BLOCK[item.type], conditional: item.conditional, needsRedstone: !item.auto, ...over(l) })
+      : add('custom', x, { command: item.written, conditional: chat ? false : item.conditional, ...(m && (m !== '[CCA]' || chat || item === headOf.items[0]) ? { mods: m } : {}), ...over(l) });
+  };
+  let headOf, plainBlock;
+  for (const s of doc.all) {
+    if (!s.items.length) continue;                      // its lines go above whatever comes next
+    const lead = s.line < 0 ? [] : upTo(s.line), first = s.items[0], m = first.mods, x = 60;
+    const heading = s.line < 0 ? '' : doc.lines[s.line].raw.trim(), said = { above: lead.length ? lead.join('\n') : nodes.length ? null : '' };
+    let prev, items = s.items;
+    headOf = s; plainBlock = false;
+    if (s.kind === 'chat') { prev = add('chat_command', x, { command: first.written, ...said, heading, ...over(upTo(first.line), 'under'), ...(m ? { mods: m } : {}) }); items = items.slice(1); }
+    else if (/^#\s?command/i.test(heading) && !s.title && /^\[[RCI]U[AN]\]$/.test(m)) {
+      prev = add('command_block', x, { command: first.written, blockType: BLOCK[first.type], conditional: false, needsRedstone: !first.auto, ...said, heading, ...over(upTo(first.line), 'under') });
+      items = items.slice(1); plainBlock = true;
+    } else {
+      const sign = doc.lines[s.line + 1]?.raw.match(/^\[sign\] (\S.*)$/)?.[1]; if (sign) done++;
+      const trigger = s.kind === 'manual' ? m.match(/^\[((?:[a-z_]+_)?(?:button|wool)|lever)\]$/)?.[1] : '';
+      prev = add(s.kind, x, { title: s.title, sign: sign?.trimEnd() || '', ...said, heading, ...(s.kind === 'manual' ? { trigger: trigger || '' } : {}) });
+      if (trigger) { first.mods = ''; }
     }
     const top = y; let col = 1;
     for (const item of items) {
       if (col > 5) { col = 1; y += 190; }
-      const n = item.explicit && (item.type !== 'C' || !item.auto) && item !== s.items[0] ? add('command_block', x + col * 290, { command: item.source, blockType: { I: 'Impulse', R: 'Repeating', C: 'Chain' }[item.type], conditional: item.conditional, needsRedstone: !item.auto }) : add('custom', x + col * 290, { command: item.source, conditional: item.conditional });
+      const n = card(item, x + col * 290, upTo(item.line));
       links.push({ from: prev, out: 'Exec', to: n, in: 'Exec' }); prev = n; col++;
     }
     y = Math.max(y, top) + 210;
   }
-  return { version: 2, nodes, links };
+  const tail = nodes.length ? doc.lines.slice(done).map((l) => l.raw.trimEnd()).join('\n').trimEnd() : '';
+  return { version: 2, nodes, links, ...(tail ? { tail } : {}) };
 }
 
 /** Accept graphs saved by the first Blueprint editor as well as current ones. */
@@ -440,5 +478,5 @@ export function readGraph(json) {
     n.data.conditionType = n.data.conditionType.replace('unless', 'if');
     links.forEach((l, i) => { if (Number(l.from) === n.id && (l.out === 'True' || l.out === 'False')) links[i] = { ...l, out: l.out === 'True' ? 'False' : 'True' }; });
   }
-  return { version: 2, nodes, links: links.filter((l) => ids.has(l.from) && ids.has(l.to) && pinType(ids.get(l.from).type, 'out', l.out) && pinType(ids.get(l.to).type, 'in', l.in)) };
+  return { version: 2, ...(typeof json.tail === 'string' && json.tail ? { tail: json.tail } : {}), nodes, links: links.filter((l) => ids.has(l.from) && ids.has(l.to) && pinType(ids.get(l.from).type, 'out', l.out) && pinType(ids.get(l.to).type, 'in', l.in)) };
 }

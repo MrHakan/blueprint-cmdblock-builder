@@ -22,7 +22,16 @@ const bare = (s) => String(s).replace(/^minecraft:/, '');
 
 // ---------------------------------------------------------------------------------------------- versions
 const OLD_DATA_VERSION = { '1.9': 169, '1.9.1': 175, '1.9.2': 176, '1.9.3': 183, '1.9.4': 184, '1.10': 510, '1.10.1': 511, '1.10.2': 512, '1.11': 819, '1.11.1': 921, '1.11.2': 922, '1.12': 1139, '1.12.1': 1241, '1.12.2': 1343, '1.13': 1519, '1.13.1': 1628, '1.13.2': 1631 };
-const versions = releases.map(({ id, date }) => {
+// Mojang's list gives the day a file was made, which for these is not the day the release came out (minecraft.wiki)
+const RELEASED = {
+  '1.4.2': '2012-10-25', '1.4.4': '2012-11-14', '1.4.5': '2012-11-19', '1.4.6': '2012-12-20', '1.4.7': '2013-01-09',
+  '1.5.1': '2013-03-21', '1.5.2': '2013-05-02', '1.6.1': '2013-07-01', '1.6.2': '2013-07-08', '1.7.4': '2013-12-10',
+  '1.7.8': '2014-04-11', '1.7.10': '2014-06-26', '1.8.9': '2015-12-09', '1.12': '2017-06-07', '1.15': '2019-12-10',
+  '1.15.1': '2019-12-17', '1.15.2': '2020-01-21', '1.16.4': '2020-11-02', '1.16.5': '2021-01-15', '1.20': '2023-06-07',
+  '1.20.2': '2023-09-21', '1.20.3': '2023-12-05',
+};
+const versions = releases.map(({ id, date: listed }) => {
+  const date = RELEASED[id] || listed;
   const m = read(id, 'meta');
   if (m) return { id, date, data: m.data_version, pack: m.data_pack_version, ...(m.data_pack_version_minor ? { packMinor: m.data_pack_version_minor } : {}) };
   return { id, date, ...(OLD_DATA_VERSION[id] ? { data: OLD_DATA_VERSION[id] } : {}), ...(id.startsWith('1.13') ? { pack: 4 } : {}) };

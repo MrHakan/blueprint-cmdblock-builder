@@ -25,7 +25,7 @@ export class Output {
     [...this.tabs.children].forEach((b) => { const on = b.dataset.tab === this.tab; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; });
     this.body.setAttribute('aria-labelledby', `tab-${this.tab}`);
     if (!ctx.doc.sections.length) { clear(this.body, h('p', { class: 'hint' }, 'Write a command first. The result shows up here as you type.')); return; }
-    const errors = ctx.errors ? h('p', { class: 'warnbar' }, `${ctx.errors} ${ctx.errors === 1 ? 'line does' : 'lines do'} not work in ${ctx.v.id}. The build still comes out, but ${ctx.errors === 1 ? 'that command' : 'those commands'} will fail.`) : null;
+    const errors = ctx.errors ? h('p', { class: 'warnbar' }, `${ctx.errors} ${ctx.errors === 1 ? 'line does' : 'lines do'} not work in ${ctx.v.id}.${this.tab === 'one' && !this.result?.parts.length ? '' : ` The build still comes out, but ${ctx.errors === 1 ? 'that command' : 'those commands'} will fail.`}`) : null;
     clear(this.body, errors, this[this.tab]());
   }
   notes(list) { return list.length ? h('ul', { class: 'notes' }, list.map((n) => h('li', {}, n))) : null; }

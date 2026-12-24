@@ -16,7 +16,7 @@ export class Ruler {
     this.cursor = h('div', { class: 'cursor' });
     this.tip = h('div', { class: 'rtip', hidden: true });
     this.scale = h('div', { class: 'scale', role: 'slider', tabindex: '0', 'aria-label': 'Minecraft version', 'aria-valuemin': '0', 'aria-valuemax': String(n - 1) }, h('div', { class: 'eras' }, eras), h('div', { class: 'ticks' }, this.ticks), h('div', { class: 'labels' }, labels), this.cursor, this.tip);
-    this.labels = labels;
+    this.labels = labels; this.eras = eras;
     this.select = h('select', { 'aria-label': 'Minecraft version', onchange: () => this.pick(Number(this.select.value)) }, [...timeline.eras].reverse().map((e) => h('optgroup', { label: `${e.from} and up: ${e.name}` }, timeline.list.map((v, i) => [v, i]).filter(([, i]) => i >= e.start && i <= e.end).reverse().map(([v, i]) => h('option', { value: String(i) }, v.id)))));
     this.big = h('span', { class: 'big' }); this.sub = h('span', { class: 'sub' }); this.verdict = h('p', { class: 'verdict' });
     root.append(h('label', { class: 'readout' }, h('span', { class: 'cap' }, 'Java Edition'), this.big, this.sub, this.select), h('div', { class: 'scalewrap' }, this.scale, this.verdict));
@@ -34,7 +34,7 @@ export class Ruler {
     new ResizeObserver(() => this.thin()).observe(this.scale);
   }
   /** Drop labels that would run into each other. */
-  thin() { let edge = -99; for (const l of [...this.labels].reverse()) { l.hidden = false; } const keep = []; for (const l of [...this.labels].reverse()) { const r = l.getBoundingClientRect(); if (edge === -99 || r.right + 5 < edge) { edge = r.left; keep.push(l); } } for (const l of this.labels) l.hidden = !keep.includes(l); }
+  thin() { for (const e of this.eras) { e.firstChild.hidden = false; e.firstChild.hidden = e.scrollWidth > e.clientWidth; } let edge = -99; for (const l of [...this.labels].reverse()) { l.hidden = false; } const keep = []; for (const l of [...this.labels].reverse()) { const r = l.getBoundingClientRect(); if (edge === -99 || r.right + 5 < edge) { edge = r.left; keep.push(l); } } for (const l of this.labels) l.hidden = !keep.includes(l); }
   pick(i) { if (i !== this.index) this.onPick(i); }
   show(i) {
     this.index = i;
@@ -45,7 +45,7 @@ export class Ruler {
   }
   hover(i) {
     const v = this.timeline.list[i], c = this.compat[i];
-    clear(this.tip, h('b', {}, v.id), ` ${niceDate(v.date)}`, c?.problems ? h('span', { class: 'no' }, c.first) : null);
+    clear(this.tip, h('b', {}, v.id), ` ${niceDate(v.date)}, ${this.timeline.eras.find((e) => e.start <= i && i <= e.end).name}`, c?.problems ? h('span', { class: 'no' }, c.first) : null);
     this.tip.hidden = false; this.tip.style.left = this.at(i);
     this.tip.classList.toggle('left', i > this.timeline.list.length * 0.7); this.tip.classList.toggle('right', i < this.timeline.list.length * 0.3);
   }

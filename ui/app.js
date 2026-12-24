@@ -3,7 +3,7 @@ import { h, $, clear, setPictures, debounce, store, toast, dialog, download, cop
 import { loadGame } from '../core/index.js';
 import { loadFile } from '../core/data.js';
 import { loadConversion, convertScript, canConvert } from '../core/convert.js';
-import { parseScript, checkScript, namesIn } from '../core/script.js';
+import { parseScript, checkScript, namesIn, breaks } from '../core/script.js';
 import { compile, graphFromScript, readGraph } from '../core/graph.js';
 import { importOneCommand } from '../core/importer.js';
 import { pack, unpack } from '../core/share.js';
@@ -33,7 +33,7 @@ const { timeline } = game;
 setPictures(pictures);
 
 // ------------------------------------------------------------------------------------------ the project
-const blank = () => ({ name: '', version: timeline.latest.id, script: '', graph: null, facing: 'north', wrap: 0, quiet: null, egg: null, credit: null, drawn: false, screen: null });
+const blank = () => ({ name: '', version: timeline.latest.id, script: '', graph: null, facing: 'north', wrap: 0, quiet: null, egg: null, credit: null, drawn: false, mirror: false, screen: null });
 const project = Object.assign(blank(), await firstProject());
 if (!timeline.has(project.version)) project.version = timeline.latest.id;
 let v = timeline.get(project.version), view = 'script';
@@ -58,11 +58,12 @@ const save = debounce(() => { if (!store.set(SAVE, project)) toast('The browser 
 // ------------------------------------------------------------------------------------------ the pieces
 const suggest = new Suggest();
 const editor = new ScriptEditor($('#editor'), { suggest, onChange: (text, quiet) => { if (text === project.script) return; project.script = text; if (!quiet) { project.drawn = false; } changed(); }, onCaret: () => status() });
-const graph = new GraphView($('#graph'), { game, tables, suggest, onChange: (g, r) => { project.graph = g; project.drawn = true; project.script = r.script; editor.set(r.script); changed(); } });
+const graph = new GraphView($('#graph'), { game, tables, suggest, onChange: (g, r) => { project.graph = g; project.drawn = true; project.mirror = false; project.script = r.script; editor.set(r.script); changed(); } });
 const drawing = new Drawing($('#drawing'), { onPick: (b) => { if (view === 'graph') graph.focusLine(b.line); else { show('script'); editor.goto(b.line, 0, 0); } }, onFacing: (f) => { project.facing = f; changed(); }, onWrap: (n) => { project.wrap = n; changed(); } });
 const output = new Output($('#output'), { game, onOption: (k, x) => { project[k] = x; changed(); } });
 const ruler = new Ruler($('#ruler'), timeline, { onPick: (i) => setVersion(timeline.list[i].id) });
 const codex = new Codex($('#codex'), { game, tables, onVersion: (i) => setVersion(timeline.list[i].id), onUse: (cmd) => { const text = project.script.replace(/\n*$/, '\n'); show('script'); editor.set(`${text === '\n' ? '' : text}${cmd}\n`, { keep: true }); const n = editor.value.split('\n').length - 2; editor.goto(n, 999); } });
+codex.onPick = (path) => address('codex', path);
 
 /** The Screen page. What it makes goes into the graph when the build is drawn as one, and into the script otherwise. */
 const inGraph = () => project.drawn && project.graph?.nodes?.length;
@@ -112,7 +113,7 @@ const weigh = debounce(async () => {
   for (const x of timeline.all()) {
     const made = drawn ? compile(drawn, x, game, tables) : null;
     const [doc, names] = made ? [parseScript(made.script), namesIn(made.script)] : [own, ownNames];
-    const bad = checkScript(doc, game, x, { colours: false, names }).filter((p) => p.severity === 'error');
+    const bad = checkScript(doc, game, x, { colours: false, names }).filter(breaks);
     out.push({ problems: bad.length, first: bad[0]?.message }); cards.push(made ? made.issues.filter((i) => !i.soft) : []);
     // a long script takes a moment the first time; let typing through in between
     if (performance.now() - since > 14) { await new Promise((r) => setTimeout(r)); if (mine !== weighing) return; since = performance.now(); }
@@ -134,11 +135,14 @@ function setVersion(id) {
 // ------------------------------------------------------------------------------------------ problems and status
 const list = $('#problems');
 function problems() {
-  const all = editor.problems, errors = all.filter((p) => p.severity === 'error'), rows = all.slice(0, 60);
-  const home = errors.length && compat ? bestHome() : null;
+  // a misspelt word is no sign of another version, even where an older one would not have noticed it
+  const all = editor.problems, foreign = all.filter((p) => breaks(p) && (p.code === 'version' || p.code === 'text' || !(p.replace || p.near))), rows = all.slice(0, 60);
+  const home = foreign.length && compat ? bestHome() : null;
+  const rewrite = home && canConvert(game, home, v) && h('button', { class: 'primary', hidden: true, onclick: () => convert(home) }, `Rewrite it for ${v.id}`);
+  if (rewrite) convertScript(project.script, game, home, v).then((r) => { rewrite.hidden = !r.changes.length; });   // offered only when it would change something
   list.hidden = !all.length;
   clear(list,
-    home && h('div', { class: 'offer' }, h('p', {}, `This script looks like it was written for ${home.id}.`), canConvert(game, home, v) && h('button', { class: 'primary', onclick: () => convert(home) }, `Rewrite it for ${v.id}`), h('button', { onclick: () => setVersion(home.id) }, `Switch to ${home.id}`)),
+    home && h('div', { class: 'offer' }, h('p', {}, `This script looks like it was written for ${home.id}.`), rewrite, h('button', { onclick: () => setVersion(home.id) }, `Switch to ${home.id}`)),
     rows.map((p) => h('div', { class: `prob ${p.severity}` }, h('button', { class: 'where', onclick: () => { if (view === 'graph') graph.focusLine(p.line); else editor.goto(p.line, p.start, p.end); } }, h('b', {}, `Line ${p.line + 1}`), h('span', {}, p.message)), (p.replace || p.near) && view === 'script' && h('button', { class: 'link', onclick: () => editor.replace(p.line, p.start, p.end, p.replace || p.near) }, `Use ${p.replace || p.near}`))),
     all.length > rows.length && h('p', { class: 'hint' }, `and ${all.length - rows.length} more`));
 }
@@ -160,33 +164,37 @@ async function convert(from) {
 const stat = $('#status');
 function status() {
   const n = editor.caretLine(), d = editor.describe(n); drawing.select(view === 'script' ? n : undefined);
-  clear(stat, h('span', { class: d.tone || '' }, d.text || 'Ctrl+Space suggests, Alt+↑ and Alt+↓ move a line'), h('span', { class: 'ln-no' }, `Line ${n + 1}`));
+  clear(stat, h('span', { class: d.tone || '' }, d.text || (matchMedia('(hover: none)').matches ? 'Suggestions show up as you type' : 'Ctrl+Space suggests, Alt+↑ and Alt+↓ move a line')), h('span', { class: 'ln-no' }, `Line ${n + 1}`));
 }
 
 // ------------------------------------------------------------------------------------------ views
 const PAGES = { learn, tools };
 /** Lessons and tools have addresses of their own, such as #learn/once, so they can be linked to. */
-const route = () => location.hash.match(/^#(graph|codex|screen|learn|tools)(?:\/(\w+))?$/);
+const route = () => location.hash.match(/^#(script|graph|screen|codex|learn|tools)(?:\/([\w/.-]+))?$/);
+const address = (name, sub) => history.replaceState(null, '', name === 'script' ? location.pathname : `#${name}${sub ? `/${sub}` : ''}`);
 function show(name, sub) {
+  if (name !== view) scrollTo(0, 0);                     // on a phone the page itself scrolls
   view = name; document.body.dataset.view = name;
   for (const b of document.querySelectorAll('[data-view-tab]')) b.setAttribute('aria-selected', String(b.dataset.viewTab === name));
   for (const p of document.querySelectorAll('[data-view-panel]')) p.hidden = p.dataset.viewPanel !== name;
   suggest.hide();
-  if (name === 'codex') codex.open(); else codex.close();
+  if (name === 'codex') { codex.open(); if (sub) codex.go(sub); } else codex.close();
   if (name === 'screen') screen.open(); else screen.close();
-  for (const [k, p] of Object.entries(PAGES)) if (k === name) { p.open(sub); history.replaceState(null, '', `#${k}/${p.id}`); } else p.close();
-  if (!PAGES[name] && /^#(learn|tools)\b/.test(location.hash)) history.replaceState(null, '', location.pathname);
+  for (const [k, p] of Object.entries(PAGES)) if (k === name) p.open(sub); else p.close();
+  address(name, PAGES[name] ? PAGES[name].id : name === 'codex' && codex.sel ? `${codex.sel.kind}/${codex.sel.id}` : '');
   if (name === 'script') { editor.fit(); status(); }
   if (name === 'graph') {
     const has = project.graph?.nodes?.length;
-    if (!project.drawn && project.script.trim()) {
+    if (project.mirror) { if (pictured !== project.script) redraw(); } else if (!project.drawn && project.script.trim()) {
       if (!has) redraw(); else graph.ask('The script was edited after this graph was drawn.', [['Redraw from the script', redraw, true], ['Keep the graph, replace the script', () => graph.commit()]]);
     } else graph.ask('');
     requestAnimationFrame(() => { graph.wires(); graph.fit(); });
   }
   problems();
 }
-function redraw() { graph.load(graphFromScript(project.script)); project.graph = graph.graph; graph.tidy(); }
+/** Until someone changes a card, the graph is only a picture of the script, and the script stays as it is. */
+let pictured = null;
+function redraw() { graph.draw(graphFromScript(project.script)); Object.assign(project, { graph: graph.graph, drawn: false, mirror: true }); pictured = project.script; graph.ask(''); save(); }
 for (const b of document.querySelectorAll('[data-view-tab]')) b.addEventListener('click', () => show(b.dataset.viewTab));
 
 // ------------------------------------------------------------------------------------------ the top bar
@@ -211,12 +219,23 @@ $('#open').addEventListener('click', async () => {
   } catch (e) { toast(`${f.name} could not be opened. ${e.message}`, { tone: 'bad' }); }
 });
 $('#share').addEventListener('click', async (e) => { const button = e.currentTarget, url = `${location.origin}${location.pathname}#p=${await pack(toShare())}`; await copy(url, button); toast(url.length > 8000 ? 'Link copied. It is long, so some chats may cut it off. A project file is safer.' : 'Link copied. The whole build is inside it.'); });
+/** The version someone had before an example that needs another one, to go back to with the next example. */
+let lent = null;
 $('#examples').addEventListener('click', () => {
-  const d = dialog('Examples', h('div', { class: 'exgrid' }, EXAMPLES.map((x) => { const last = x.to || timeline.latest.id, here = v.index >= timeline.indexOf(x.from) && v.index <= timeline.indexOf(last); return h('button', { class: 'ex', onclick: () => { d.close(); open({ name: x.name, script: x.text, version: here ? v.id : last }, `Opened ${x.name}`); } }, h('b', {}, x.name), h('span', {}, x.about), h('small', {}, x.to ? `${x.from} to ${x.to}` : `${x.from} and up`)); })), { wide: true });
+  const mine = lent?.to === v.id ? timeline.get(lent.from) : v, names = [...new Set(EXAMPLES.map((x) => x.name))];
+  const fits = (x, w) => w.index >= timeline.indexOf(x.from) && w.index <= timeline.indexOf(x.to || timeline.latest.id);
+  const d = dialog('Examples', h('div', { class: 'exgrid' }, names.map((name) => {
+    // the same example may be written in more than one way: take the one for this version, or the newest
+    const ways = EXAMPLES.filter((x) => x.name === name), x = ways.find((w) => fits(w, mine)) || ways.at(-1), to = ways.at(-1).to, want = fits(x, mine) ? mine.id : x.to || timeline.latest.id;
+    return h('button', { class: 'ex', onclick: () => {
+      d.close(); const before = v.id; lent = want === mine.id ? null : { from: mine.id, to: want };
+      open({ name, script: x.text, version: want }, `Opened ${name}${want === mine.id ? (want === before ? '' : ` and went back to ${want}`) : `. It does not work in ${mine.id}, so the version is now ${want}`}`);
+    } }, h('b', {}, name), h('span', {}, x.about), h('small', {}, to ? `${ways[0].from} to ${to}` : `${ways[0].from} and up`));
+  })), { wide: true });
 });
 $('#import').addEventListener('click', () => {
   const box = h('textarea', { rows: '9', spellcheck: 'false', 'aria-label': 'One command', placeholder: 'summon falling_block ~ ~1 ~ {…}' }), err = h('p', { class: 'warnbar', hidden: true });
-  const d = dialog('Import a one-command', [h('p', {}, 'Paste a one-command, a spawn egg command, or a list of /setblock commands. It is taken apart into sections you can edit.'), box, err, h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => { try { const script = importOneCommand(box.value); d.close(); open({ script, version: v.id }, 'Imported'); show('script'); } catch (e) { err.hidden = false; err.textContent = e.message; } } }, 'Import'))]);
+  const d = dialog('Import a one-command', [h('p', {}, 'Paste a one-command, a spawn egg command, or a list of /setblock commands. It is taken apart into sections you can edit.'), box, err, h('div', { class: 'row' }, h('button', { class: 'primary', onclick: () => { try { const script = importOneCommand(box.value, (name) => !!game.commands.span(name)); d.close(); open({ script, version: v.id }, 'Imported'); show('script'); } catch (e) { err.hidden = false; err.textContent = e.message; } } }, 'Import'))]);
   box.focus();
 });
 $('#theme').addEventListener('click', () => { setTheme(document.documentElement.dataset.theme === 'blue' ? 'white' : 'blue'); drawing.draw(); });

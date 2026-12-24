@@ -3,9 +3,10 @@ import assert from 'node:assert/strict';
 import { game, V } from './helpers.js';
 import { Converter, convertScript, loadConversion } from '../core/convert.js';
 import { compile, graphFromScript, readGraph, NODES } from '../core/graph.js';
-import { parseScript, checkScript } from '../core/script.js';
+import { parseScript, checkScript, breaks } from '../core/script.js';
 import { quote, parseValue, Reader } from '../core/snbt.js';
 import { pack, unpack } from '../core/share.js';
+import { EXAMPLES } from '../ui/examples.js';
 
 const tables = await loadConversion();
 const conv = (from, to, s) => new Converter(game, tables, V(from), V(to)).run(s);
@@ -75,10 +76,35 @@ test('graphs from the first editor still open', () => {
   assert.equal(compile(g, V('26.4.1'), game, tables).script, '# Command block\n[RUA] give @p minecraft:diamond 1\n[CCA] say hey\n');
 });
 test('a script makes a graph that makes the same script', () => {
-  const src = 'say a\nsay b\n';
-  assert.equal(compile(graphFromScript(src), V('26.4.1'), game, tables).script, '# In chat\nsay a\nsay b\n');
-  const two = '# Setup x\nsay 1\n[CCA] say 2\n\n# Manual\n[sign] Hi | you\n[button] say p\nsay q\n';
-  assert.equal(compile(graphFromScript(two), V('26.4.1'), game, tables).script, two);
+  const same = (src, v = '26.4.1') => assert.equal(compile(graphFromScript(src), V(v), game, tables).script, src);
+  same('say a\nsay b\n');
+  same('# Setup x\nsay 1\n[CCA] say 2\n\n# Manual\n[sign] Hi | you\n[button] say p\nsay q\n');
+  same('# my notes about this build\n\n# Controller Gate\nsay a\n# remember to change this\n[lever] say only with lever\n');
+  same('# Controller A\n[RCN] say a\n\n\n\n# Controller B\n[sign] over this one\n[RUN] say b\n');
+  same('# In chat\n#no space\n/say with a slash\n\n#setup: odd heading\n[birch_sign] one\n[sign] two\n[RUN][red_wool] say x\n[IUA] say y\n[CCN][oak_button] say z\n# the end\n#\n');
+});
+test('every example and any mix of lines comes back from the graph unchanged', () => {
+  for (const e of EXAMPLES) { const src = `${e.text.trim()}\n`; assert.equal(compile(graphFromScript(src), V('26.4.1'), game, tables).script, src, e.name); }
+  const LINES = ['say a', '/say b', '[CCA] say c', '[CUA] say d', '[RUN] say e', '[button] say f', '[CCN][lever] say g', '[red_wool] say h', '[sign] i | j', '[birch_sign] k', '# note', '#note', '# :', '', '', '# Setup', '# Controller Gate', '# Command block', '# Manual - x', '# In chat', '[what] say l', '[rca]say m'];
+  let seed = 7; const pick = () => LINES[(seed = (seed * 48271) % 2147483647) % LINES.length];
+  for (let i = 0; i < 3000; i++) {
+    const lines = Array.from({ length: 2 + (i % 14) }, pick), src = `${lines.join('\n').trim()}\n`;
+    if (!parseScript(src).sections.some((s) => s.items.length)) continue;
+    const tidy = (s) => s.split('\n').map((l) => l.replace(/^((?:\[[^\]]*\])+) */, '$1 ')).join('\n');
+    assert.equal(tidy(compile(graphFromScript(src), V('26.4.1'), game, tables).script), tidy(src), JSON.stringify(src));
+  }
+});
+test('the scale does not call a release fine when the game would ignore or show part of the text', () => {
+  const works = (src) => { const doc = parseScript(src), ok = game.timeline.all().filter((v) => !checkScript(doc, game, v, { colours: false }).some(breaks)); return [ok[0]?.id, ok.at(-1)?.id]; };
+  assert.deepEqual(works('tellraw @a {"text":"a","color":"#55ff99"}'), ['1.16', '26.4.1']);
+  assert.deepEqual(works('tellraw @a {"text":"a","color":"green"}'), ['1.7.2', '26.4.1']);
+  assert.deepEqual(works('give @p stick[custom_model_data=1]'), ['1.20.5', '1.21.3']);
+  assert.deepEqual(works('give @p stick[custom_model_data={floats:[1]}]'), ['1.21.4', '26.4.1']);
+  assert.deepEqual(works(`give @p stick[custom_name='{"text":"a"}']`), ['1.20.5', '1.21.4']);
+});
+test('ticking the box on a card changes only that setting', () => {
+  const g = graphFromScript('# Setup\nsay a\n[CUN][lever] say b\n'); g.nodes[2].data.conditional = true;
+  assert.equal(compile(g, V('26.4.1'), game, tables).script, '# Setup\nsay a\n[CCN][lever] say b\n');
 });
 test('loops in the graph are reported, not followed forever', () => {
   const g = { nodes: [{ id: 1, type: 'setup', x: 0, y: 0 }, { id: 2, type: 'say', x: 0, y: 0 }, { id: 3, type: 'say', x: 0, y: 0 }], links: [{ from: 1, out: 'Exec', to: 2, in: 'Exec' }, { from: 2, out: 'Exec', to: 3, in: 'Exec' }, { from: 3, out: 'Exec', to: 2, in: 'Exec' }] };

@@ -75,7 +75,7 @@ export class GraphView {
     const linked = (pin) => this.graph.links.some((l) => l.to === n.id && l.in === pin);
     const pin = (dir, name, type) => h('span', { class: `pin ${dir} p-${type}`, 'data-dir': dir, 'data-pin': name, 'data-type': type, title: PINS[name] || name });
     const execIn = def.in.find(([, t]) => t === 'exec'), outs = def.out, first = outs[0]?.[1] === 'exec' && outs.filter(([, t]) => t === 'exec').length === 1 ? outs[0] : null;
-    el.append(h('header', {}, execIn && pin('in', execIn[0], 'exec'), h('h3', {}, def.title), h('span', { class: 'flag', hidden: true }, '!'), first && pin('out', first[0], 'exec')));
+    el.append(h('header', {}, execIn && pin('in', execIn[0], 'exec'), h('h3', {}, def.title), h('span', { class: 'flag', hidden: true }, '!'), h('button', { class: 'del', title: 'Delete this card', 'aria-label': `Delete ${def.title}`, onclick: () => this.edit(() => this.remove(new Set([n.id]))) }, '×'), first && pin('out', first[0], 'exec')));
     const body = h('div', { class: 'cbody' }), done = new Set();
     const PAIR = { Target: 'target', Message: 'message', Text: 'text', Item: 'item', Count: n.type === 'loop' ? 'iterations' : 'count', Position: 'position', NBT: 'nbt', From: 'from', To: 'to', Command: 'command', Condition: n.data.condition ? 'condition' : { entity: 'entity', block: 'position' }[String(n.data.conditionType || 'if score').split(' ')[1]] || 'who', As: 'as', At: 'at', Vehicle: 'vehicle', Value: 'value' };
     for (const f of def.fields) {
@@ -158,28 +158,30 @@ export class GraphView {
     if (!this.graph.nodes.length) return; const r = this.board.getBoundingClientRect(); if (!r.width) return;
     const b = this.graph.nodes.map((n) => { const c = this.cards.get(n.id); return [n.x, n.y, n.x + (c?.offsetWidth || 250), n.y + (c?.offsetHeight || 120)]; });
     const x0 = Math.min(...b.map((k) => k[0])), y0 = Math.min(...b.map((k) => k[1])), x1 = Math.max(...b.map((k) => k[2])), y1 = Math.max(...b.map((k) => k[3]));
+    if (r.width < 600) {                                // a phone cannot show it all at a size one can read: start at the first card
+      const [a, b0] = [...b].sort((p, q) => p[1] - q[1] || p[0] - q[0])[0]; this.zoom = Math.max(0.8, Math.min(1, (r.width - 40) / (x1 - x0))); this.pan = [20 - a * this.zoom, 56 - b0 * this.zoom]; return this.move();
+    }
     this.zoom = Math.max(0.25, Math.min(1, (r.width - 110) / (x1 - x0), (r.height - 110) / (y1 - y0))); this.pan = [(r.width - (x1 - x0) * this.zoom) / 2 - x0 * this.zoom, 60 + (r.height - 110 - (y1 - y0) * this.zoom) / 2 - y0 * this.zoom]; this.move();
   }
   /** Lines of commands left to right, the values they use underneath. */
-  tidy() {
-    if (!this.graph.nodes.length) return;
-    this.edit(() => {
-      const depth = new Map(), order = [], exec = (l) => pinType(this.node(l.from).type, 'out', l.out) === 'exec', tall = (n) => (this.cards.get(n.id)?.offsetHeight || 140) + 34;
-      const visit = (n, d) => { if ((depth.get(n.id) ?? -1) >= d || d > 60) return; depth.set(n.id, d); if (!order.includes(n)) order.push(n); for (const l of this.graph.links.filter((x) => x.from === n.id && exec(x))) visit(this.node(l.to), d + 1); };
-      let base = 40;
-      for (const start of this.graph.nodes.filter((n) => NODES[n.type].group !== 'data' && !this.graph.links.some((l) => l.to === n.id && exec(l))).sort((a, b) => a.y - b.y)) {
-        const before = order.length; visit(start, 0); const lane = order.slice(before), PER = 4, last = Math.max(...lane.map((n) => depth.get(n.id)));
-        // long lines fold into rows of four
-        for (let row = 0; row <= Math.floor(last / PER); row++) {
-          const fill = new Map(), here = lane.filter((n) => Math.floor(depth.get(n.id) / PER) === row);
-          for (const n of here) { const d = depth.get(n.id) % PER; n.x = 40 + (d + (row ? 0.18 : 0)) * 290; n.y = fill.get(d) ?? base; fill.set(d, n.y + tall(n)); }
-          for (const n of here) { for (const l of this.graph.links.filter((x) => x.to === n.id && !exec(x))) { const m = this.node(l.from); if (depth.has(m.id) || NODES[m.type].group !== 'data') continue; const d = Math.max(0, (depth.get(n.id) % PER) - 1); depth.set(m.id, depth.get(n.id)); m.x = 40 + (d + (row ? 0.18 : 0)) * 290; m.y = fill.get(d) ?? base; fill.set(d, m.y + tall(m)); } }
-          base = Math.max(base, ...fill.values());
-        }
-        base += 26;
+  tidy() { if (this.graph.nodes.length) this.edit(() => { this.arrange(); this.rebuild(); }); this.fit(); }
+  /** Show a graph someone else made. Looking at it changes nothing, so nobody is told. */
+  draw(graph) { this.load(graph, { fit: false }); this.arrange(); this.rebuild(); requestAnimationFrame(() => this.fit()); }
+  arrange() {
+    const depth = new Map(), order = [], exec = (l) => pinType(this.node(l.from).type, 'out', l.out) === 'exec', tall = (n) => (this.cards.get(n.id)?.offsetHeight || 140) + 34;
+    const visit = (n, d) => { if ((depth.get(n.id) ?? -1) >= d || d > 60) return; depth.set(n.id, d); if (!order.includes(n)) order.push(n); for (const l of this.graph.links.filter((x) => x.from === n.id && exec(x))) visit(this.node(l.to), d + 1); };
+    let base = 40;
+    for (const start of this.graph.nodes.filter((n) => NODES[n.type].group !== 'data' && !this.graph.links.some((l) => l.to === n.id && exec(l))).sort((a, b) => a.y - b.y)) {
+      const before = order.length; visit(start, 0); const lane = order.slice(before), PER = 4, last = Math.max(...lane.map((n) => depth.get(n.id)));
+      // long lines fold into rows of four
+      for (let row = 0; row <= Math.floor(last / PER); row++) {
+        const fill = new Map(), here = lane.filter((n) => Math.floor(depth.get(n.id) / PER) === row);
+        for (const n of here) { const d = depth.get(n.id) % PER; n.x = 40 + (d + (row ? 0.18 : 0)) * 290; n.y = fill.get(d) ?? base; fill.set(d, n.y + tall(n)); }
+        for (const n of here) { for (const l of this.graph.links.filter((x) => x.to === n.id && !exec(x))) { const m = this.node(l.from); if (depth.has(m.id) || NODES[m.type].group !== 'data') continue; const d = Math.max(0, (depth.get(n.id) % PER) - 1); depth.set(m.id, depth.get(n.id)); m.x = 40 + (d + (row ? 0.18 : 0)) * 290; m.y = fill.get(d) ?? base; fill.set(d, m.y + tall(m)); } }
+        base = Math.max(base, ...fill.values());
       }
-      this.rebuild();
-    }); this.fit();
+      base += 26;
+    }
   }
 
   wire() {
@@ -243,6 +245,13 @@ export class GraphView {
     this.board.focus({ preventScroll: true });
     return made;
   }
+  /** The nearest place to (x, y) where a new card covers no other one. */
+  spot(x, y) {
+    const W = 246, H = 150, taken = this.graph.nodes.map((n) => [n.x, n.y, this.cards.get(n.id)?.offsetWidth || W, this.cards.get(n.id)?.offsetHeight || H]);
+    const free = (a, b) => taken.every(([c, d, w, k]) => a + W + 16 <= c || c + w + 16 <= a || b + H + 16 <= d || d + k + 16 <= b);
+    for (let r = 0; r < 40; r++) for (const [i, j] of [[0, r], [r, 0], [-r, 0], [0, -r], [r, r], [-r, r], [r, -r], [-r, -r]]) if (free(x + i * 66, y + j * 42)) return [x + i * 66, y + j * 42];
+    return [x, y];
+  }
   /** A small menu at the pointer: only the cards that fit the line being dragged. */
   quick(e, from) {
     const [x, y] = this.toWorld(e), fits = ([, def]) => !from || (from.dir === 'out' ? def.in : def.out).some(([, t]) => (from.dir === 'out' ? canLink(from.type, t) : canLink(t, from.type)));
@@ -255,7 +264,7 @@ export class GraphView {
     if (!this.v) return; const q = this.search.value.toLowerCase();
     clear(this.list, Object.entries(GROUPS).map(([g, name]) => {
       const rows = Object.entries(NODES).filter(([, d]) => d.group === g && (!q || `${d.title} ${d.about} ${d.type}`.toLowerCase().includes(q)));
-      return rows.length ? [h('h4', {}, name), rows.map(([type, d]) => { const late = d.since && !this.v.since(d.since); return h('button', { class: `pnode g-${g}`, draggable: 'true', disabled: false, title: [d.about, late ? `Needs ${d.since} or newer` : ''].filter(Boolean).join('\n'), ondragstart: (e) => e.dataTransfer.setData('text/x-node', type), onclick: () => { const r = this.board.getBoundingClientRect(); const near = this.sel.size === 1 && this.node([...this.sel][0]); const free = near && NODES[near.type].out.find(([p, t]) => t === 'exec' && !this.graph.links.some((l) => l.from === near.id && l.out === p)), takes = NODES[type].in.some(([, t]) => t === 'exec'); if (free && takes) this.place(type, near.x + 300, near.y, { id: near.id, dir: 'out', pin: free[0], type: 'exec' }); else this.place(type, (r.width / 2 - this.pan[0]) / this.zoom - 120 + Math.random() * 30, (r.height / 2 - this.pan[1]) / this.zoom - 60 + Math.random() * 30); } }, h('span', {}, d.title), late && h('small', {}, `${d.since}+`)); })] : null;
+      return rows.length ? [h('h4', {}, name), rows.map(([type, d]) => { const late = d.since && !this.v.since(d.since); return h('button', { class: `pnode g-${g}`, draggable: 'true', disabled: false, title: [d.about, late ? `Needs ${d.since} or newer` : ''].filter(Boolean).join('\n'), ondragstart: (e) => e.dataTransfer.setData('text/x-node', type), onclick: () => { const r = this.board.getBoundingClientRect(); const near = this.sel.size === 1 && this.node([...this.sel][0]); const free = near && NODES[near.type].out.find(([p, t]) => t === 'exec' && !this.graph.links.some((l) => l.from === near.id && l.out === p)), takes = NODES[type].in.some(([, t]) => t === 'exec'); if (free && takes && type !== 'note') this.place(type, ...this.spot(near.x + 300, near.y), { id: near.id, dir: 'out', pin: free[0], type: 'exec' }); else this.place(type, ...this.spot((r.width / 2 - this.pan[0]) / this.zoom - 120, (r.height / 2 - this.pan[1]) / this.zoom - 60)); } }, h('span', {}, d.title), late && h('small', {}, `${d.since}+`)); })] : null;
     }));
   }
   /** Ask what to do when script and graph have gone different ways. */

@@ -34,20 +34,48 @@ function commandsOf(n, out = []) {
   return out;
 }
 
-export function importOneCommand(text) {
-  let src = text.trim().replace(/^\//, '');
+/** Commands copied from several lines. Data may run on over the next line, so a line ends where its brackets do. */
+function chunks(text, known) {
+  const out = []; let cur = '', depth = 0, q = '';
+  for (const raw of text.replace(/\r/g, '').split('\n')) {
+    const line = raw.trim(), fresh = line.replace(/^\//, ''), word = fresh.match(/^([a-z?][\w-]*)( |$)/i)?.[1];
+    if (!depth && !q && (!line || line.startsWith('#'))) continue;
+    if (cur && ((!depth && !q) || (word && known(word)))) { out.push(cur); cur = ''; depth = 0; q = ''; }
+    cur += cur ? `\n${raw}` : fresh;
+    for (let i = 0; i < raw.length; i++) {
+      const c = raw[i];
+      if (q) { if (c === '\\') i++; else if (c === q) q = ''; } else if (depth && (c === '"' || c === "'")) q = c;
+      else if ('[{'.includes(c)) depth++; else if (']}'.includes(c)) depth = Math.max(0, depth - 1);
+    }
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+/** What one pasted command stands for: the commands a one-command carries, or just itself. */
+function unpack(command) {
+  let src = command;
   // a spawn egg or a falling command block holds the real command one level further in
   for (let i = 0; i < 4; i++) {
-    const n = tree(src);
-    if (!n) break;
-    const hidden = find(n, 'TileEntityData');
+    const n = tree(src), hidden = n && find(n, 'TileEntityData');
     if (!hidden || !field(hidden, 'Command')) break;
-    src = String(field(hidden, 'Command').v);
+    src = String(field(hidden, 'Command').v).trim().replace(/^\//, '');
   }
-  const root = tree(src);
-  const commands = (root ? commandsOf(root) : src.split('\n').map((l) => l.trim().replace(/^\//, ''))).filter((c) => c && !c.startsWith('#'));
-  if (!commands.length) throw new Error('There are no commands in this text. Paste a /summon one-command, a spawn egg command, or a list of /setblock commands.');
-  return rebuild(commands);
+  const inside = /^(summon|give)\b|^\{/.test(src) ? commandsOf(tree(src)).filter((c) => c && !c.startsWith('#')) : [];
+  return inside.length ? inside : [src];
+}
+
+/** @param known(name) tells whether any version has a command of that name */
+export function importOneCommand(text, known = (name) => /^[a-z]+$/.test(name)) {
+  const list = chunks(text, known);
+  if (!list.length) throw new Error('There are no commands in this text. Paste a /summon one-command, a spawn egg command, or a list of /setblock commands.');
+  const commands = list.flatMap((c) => {
+    const word = c.split(/\s/)[0];
+    if (!c.startsWith('{') && !known(word)) throw new Error(`“${c.length > 40 ? `${c.slice(0, 40)}…` : c}” is not a Minecraft command, so nothing was imported. Paste a /summon one-command, a spawn egg command, or a list of /setblock commands.`);
+    return unpack(c);
+  });
+  const script = rebuild(commands);
+  if (!script.trim()) throw new Error('These commands only clean up after a build, so there is nothing to import.');
+  return script;
 }
 function find(n, name) {
   if (n?.k === 'compound') { const hit = field(n, name); if (hit) return hit; for (const [, x] of n.entries) { const f = find(x, name); if (f) return f; } }
@@ -56,7 +84,7 @@ function find(n, name) {
 }
 
 function rebuild(commands) {
-  const blocks = new Map(), extras = [], loose = [];
+  const blocks = new Map(), extras = [], loose = [], powered = [];
   let order = 0, clock = false;
   for (const c of commands) {
     const t = split(c);
@@ -78,9 +106,11 @@ function rebuild(commands) {
     } else if (/_?sign$/.test(id)) extras.push({ kind: 'sign', pos, id, facing, wall: /wall/.test(id), lines: signLines(data) });
     else if (/button$|^lever$/.test(id)) extras.push({ kind: 'trigger', pos, id });
     else if (/wool$/.test(id)) extras.push({ kind: 'wool', pos, colour: id === 'wool' ? COLOURS[meta] : id.replace('_wool', '') });
-    else if (id !== 'redstone_block' && !(id === 'air')) loose.push({ order: order++, command: c });
+    else if (id === 'redstone_block') powered.push(pos);
+    else if (id !== 'air') loose.push({ order: order++, command: c });
   }
   if (clock) return fromClock(blocks, extras, loose);
+  if ([...blocks.values()].some((b) => CLEAR.test(b.command)) && [...blocks.values()].every((b) => b.id === 'command_block')) return fromLadder(blocks, extras, loose, powered);
 
   // wool pads: a buried block that sets wool above itself
   for (const [k, b] of blocks) {
@@ -151,6 +181,37 @@ function fromClock(blocks, extras, loose) {
     if (trigger) extras.push({ ...trigger, pos: add(chain[0].pos, [0, 1, 0]) });
     items.push({ order: Math.min(...row.map((b) => b.order)), chain, front: starter && extras.find((e) => e.kind === 'sign' && e.wall && Math.abs(e.pos[0] - starter.pos[0]) + Math.abs(e.pos[2] - starter.pos[2]) === 1) });
   }
+  return write(items.sort((a, b) => a.order - b.order), extras);
+}
+
+/** 1.7 builds: every block has two helpers over it, one takes its power away and one hands it to the next. */
+const CLEAR = /^setblock (~-?\d*) ~ (~-?\d*) air$/, HAND = /^setblock (~-?\d*) (~1?) (~-?\d*) redstone_block$/;
+function fromLadder(blocks, extras, loose, powered) {
+  const n = (s) => Number(s.replace('~', '') || 0), up = [0, 1, 0], all = [...blocks.values()];
+  const over = (b) => key(add(b.pos, up)), clears = all.filter((b) => CLEAR.test(b.command));
+  const cleared = new Set(clears.map((b) => { const [, x, z] = b.command.match(CLEAR); return key(add(b.pos, [n(x), 0, n(z)])); }));
+  const real = new Map(all.filter((b) => cleared.has(over(b))).map((b) => [over(b), b])), next = new Map(), started = new Map();
+  const helpers = new Set(clears);
+  for (const b of all) {
+    const m = !real.has(over(b)) && b.command.match(HAND); if (!m) continue;
+    const to = real.get(key(add(b.pos, [n(m[1]), n(m[2]), n(m[3])]))); if (!to) continue;
+    helpers.add(b);
+    const from = m[2] === '~' && Object.values(STEP).filter((d) => !d[1]).map((d) => real.get(key(add(b.pos, d)))).find((x) => x && clears.some((c) => key(c.pos) === key(add(b.pos, add(x.pos, b.pos, -1).map((k, i) => (i === 1 ? 0 : 2 * k))))));
+    if (from) next.set(from, to); else started.set(to, b);
+  }
+  const heads = [...new Set([...powered.map((p) => real.get(key(p))), ...started.keys()])].filter(Boolean), used = new Set(), items = [...loose];
+  const follow = (head) => {
+    const chain = []; let b = head;
+    for (; b && !used.has(b); b = next.get(b)) { used.add(b); chain.push(b); }
+    const loop = b === head, by = started.get(head);
+    const built = chain.map((x, i) => ({ ...x, id: i ? 'chain_command_block' : loop ? 'repeating_command_block' : 'command_block', auto: i > 0 || !by, conditional: false }));
+    const trigger = by && extras.find((e) => e.kind === 'trigger' && key(e.pos) === key(add(by.pos, up)));
+    if (trigger) extras.push({ ...trigger, pos: add(built[0].pos, up) });
+    items.push({ order: Math.min(...chain.map((x) => x.order)), chain: built, front: by && extras.find((e) => e.kind === 'sign' && Math.abs(e.pos[0] - by.pos[0]) + Math.abs(e.pos[2] - by.pos[2]) === 1) });
+  };
+  heads.forEach(follow);
+  for (const b of real.values()) if (!used.has(b)) follow(b);
+  for (const b of all) if (!helpers.has(b) && !used.has(b)) items.push({ order: b.order, chain: [b] });
   return write(items.sort((a, b) => a.order - b.order), extras);
 }
 
