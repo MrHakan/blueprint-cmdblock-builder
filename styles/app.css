@@ -58,7 +58,7 @@ h1, h2, h3, h4, p { margin: 0; }
 /* --- top bar --- */
 .top { display: flex; align-items: center; gap: 14px; padding: 9px 16px; background: var(--sheet); }
 .brand { display: flex; align-items: center; gap: 9px; font: 400 21px/1 var(--display); }
-.brand .cb { width: 22px; height: 22px; } .brand small { font: 400 12.5px/1.25 var(--text, inherit); color: var(--soft); max-width: 150px; }
+.brand .cb { width: 22px; height: 22px; flex: none; } .brand small { font: 400 13px/1.2 var(--ui); color: var(--soft); width: 132px; }
 .name { flex: 0 1 220px; background: none !important; border-color: transparent !important; font-weight: 500; }
 .name:hover, .name:focus { border-color: var(--edge) !important; background: var(--well) !important; }
 .views { display: flex; background: var(--well); border-radius: 4px; padding: 3px; }
@@ -67,7 +67,7 @@ h1, h2, h3, h4, p { margin: 0; }
 .actions { display: flex; gap: 6px; margin-left: auto; }
 
 /* --- the version scale --- */
-.ruler { display: grid; grid-template-columns: 172px minmax(0, 1fr); gap: 18px; padding: 10px 20px 9px 16px; background: var(--sheet); border-top: 1px solid var(--edge); border-bottom: 1px solid var(--edge); }
+.ruler { position: relative; z-index: 5; display: grid; grid-template-columns: 172px minmax(0, 1fr); gap: 18px; padding: 10px 20px 9px 16px; background: var(--sheet); border-top: 1px solid var(--edge); border-bottom: 1px solid var(--edge); }
 .readout { position: relative; display: grid; align-content: center; border-radius: 3px; cursor: pointer; }
 .readout .cap, .readout .sub { color: var(--soft); font-size: 13px; line-height: 1.25; }
 .readout .big { font: 400 33px/1.08 var(--display); letter-spacing: -0.02em; }

@@ -173,6 +173,7 @@ const PAGES = { learn, tools };
 const route = () => location.hash.match(/^#(script|graph|screen|codex|learn|tools)(?:\/([\w/.-]+))?$/);
 const address = (name, sub) => history.replaceState(null, '', name === 'script' ? location.pathname : `#${name}${sub ? `/${sub}` : ''}`);
 function show(name, sub) {
+  if (name !== view) scrollTo(0, 0);                     // on a phone the page itself scrolls
   view = name; document.body.dataset.view = name;
   for (const b of document.querySelectorAll('[data-view-tab]')) b.setAttribute('aria-selected', String(b.dataset.viewTab === name));
   for (const p of document.querySelectorAll('[data-view-panel]')) p.hidden = p.dataset.viewPanel !== name;
