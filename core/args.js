@@ -198,7 +198,8 @@ function option(r, ctx, k) {
     case 'sort': return oneOf(r, ctx, SORTS, 'a sort order', /[a-z]/);
     case 'gamemode': neg(); return oneOf(r, ctx, MODES, 'a game mode', /[a-z]/);
     case 'm': return text();
-    case 'type': neg(); if (!ctx.v.since('1.11')) return id11(r, ctx); return id(r, ctx, 'entity_type', { tag: ctx.v.brigadier });
+    case 'type': neg(); if (!ctx.v.since('1.11')) return id11(r, ctx); if (!ctx.v.since('1.14')) { const p = r.text.slice(r.pos).match(/^(minecraft:)?player(?=[\],\s])/); if (p) { ctx.tok('id', r.pos, r.pos + p[0].length); r.pos += p[0].length; return p[0]; } }   // players can be asked for, but are not on the list before 1.14
+      return id(r, ctx, 'entity_type', { tag: ctx.v.brigadier });
     case 'predicate': neg(); return id(r, ctx, null);
     case 'nbt': neg(); return nbt(r, ctx);
     case 'scores': return map(r, ctx, () => range(r, ctx, true));

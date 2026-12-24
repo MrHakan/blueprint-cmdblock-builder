@@ -51,6 +51,11 @@ test('selectors follow their history', () => {
   assert.match(why('kill @n', '1.20.6')[0], /@n needs 1\.21/);
 });
 
+test('players can be asked for by type since 1.8', () => {
+  for (const v of game.timeline.all()) if (v.since('1.8')) for (const t of ['type=%', 'type=!%', 'type=%,limit=1'].slice(0, v.brigadier ? 3 : 2)) { const c = `kill @e[${t.replace('%', v.since('1.11') ? 'player' : 'Player')}]`; assert.ok(ok(c, v.id), `${v.id}: ${c} ${why(c, v.id)[0]}`); }
+  assert.ok(!ok('summon player ~ ~ ~', '1.12.2'));
+});
+
 test('suggests what the version has', () => {
   const at = (text, id) => game.commands.complete(text, V(id))?.items.map((i) => i.label) || [];
   assert.ok(at('give @p gold', '26.4.1').includes('golden_spear'));

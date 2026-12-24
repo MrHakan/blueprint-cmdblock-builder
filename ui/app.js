@@ -17,6 +17,8 @@ import { Codex } from './codex.js';
 import { ScreenEditor } from './screen.js';
 import { KINDS, findLines, insertInto, replaceIn } from '../core/screen.js';
 import { EXAMPLES } from './examples.js';
+import { Learn } from './learn.js';
+import { Tools } from './tools.js';
 
 const SAVE = 'blueprint.project', PREFS = 'blueprint.prefs';
 const prefs = store.get(PREFS, {});
@@ -81,6 +83,12 @@ const screen = new ScreenEditor($('#screen'), {
   },
 });
 function write(r, message) { const before = project.script; project.drawn = false; project.script = r.script; editor.set(r.script, { keep: true }); changed(); toast(message, { action: ['Show it', () => { show('script'); editor.goto(r.at, 0, 0); }], undo: () => { project.script = before; editor.set(before, { keep: true }); changed(); if (view === 'screen') screen.render(); } }); }
+const learn = new Learn($('#learn'), { game, on: {
+  version: (id) => setVersion(id), open: (p) => { open(p, `Opened ${p.name}`); show('script'); },
+  add: (text, name) => { const old = project.script.trimEnd(); write({ script: `${old ? `${old}\n\n` : ''}${text.trimEnd()}\n`, at: old ? old.split('\n').length + 1 : 0 }, `${name} added to the script`); } } });
+const tools = new Tools($('#tools'), { game, tables, suggest, on: {
+  version: (id) => setVersion(id), script: () => project.script, screen: (kind, el) => { screen.load(kind, el, null); show('screen'); },
+  put: (runs, commands, name) => write(insertInto(project.script, runs, commands, name), `${name} added to the script`) } });
 graph.onScreen = (n) => { screen.load(KINDS[n.data.kind] ? n.data.kind : 'title', n.data.el || {}, { node: n.id }); show('screen'); };
 
 // ------------------------------------------------------------------------------------------ painting
@@ -118,7 +126,7 @@ function changed() { save(); paintSoon(); weigh(); }
 
 function setVersion(id) {
   project.version = id; v = timeline.get(id);
-  ruler.show(v.index); graph.setVersion(v); codex.setVersion(v); screen.setVersion(v);
+  ruler.show(v.index); graph.setVersion(v); codex.setVersion(v); screen.setVersion(v); learn.setVersion(v); tools.setVersion(v);
   if (project.drawn && project.graph) { project.script = graph.result.script; editor.set(project.script); }
   editor.setVersion(game, v); paint(); save(); weigh(); if (compat) ruler.paint(compat);
 }
@@ -156,13 +164,18 @@ function status() {
 }
 
 // ------------------------------------------------------------------------------------------ views
-function show(name) {
+const PAGES = { learn, tools };
+/** Lessons and tools have addresses of their own, such as #learn/once, so they can be linked to. */
+const route = () => location.hash.match(/^#(graph|codex|screen|learn|tools)(?:\/(\w+))?$/);
+function show(name, sub) {
   view = name; document.body.dataset.view = name;
   for (const b of document.querySelectorAll('[data-view-tab]')) b.setAttribute('aria-selected', String(b.dataset.viewTab === name));
   for (const p of document.querySelectorAll('[data-view-panel]')) p.hidden = p.dataset.viewPanel !== name;
   suggest.hide();
   if (name === 'codex') codex.open(); else codex.close();
   if (name === 'screen') screen.open(); else screen.close();
+  for (const [k, p] of Object.entries(PAGES)) if (k === name) { p.open(sub); history.replaceState(null, '', `#${k}/${p.id}`); } else p.close();
+  if (!PAGES[name] && /^#(learn|tools)\b/.test(location.hash)) history.replaceState(null, '', location.pathname);
   if (name === 'script') { editor.fit(); status(); }
   if (name === 'graph') {
     const has = project.graph?.nodes?.length;
@@ -183,7 +196,7 @@ function open(p, message) {
   const before = structuredClone(project);
   Object.assign(project, blank(), p); if (!timeline.has(project.version)) project.version = v.id;
   nameBox.value = project.name; v = timeline.get(project.version);
-  graph.v = v; graph.load(project.graph || { version: 2, nodes: [], links: [] }); editor.v = v; editor.game = game; editor.set(project.script); setVersion(project.version); show(view === 'codex' || view === 'screen' ? 'script' : view);
+  graph.v = v; graph.load(project.graph || { version: 2, nodes: [], links: [] }); editor.v = v; editor.game = game; editor.set(project.script); setVersion(project.version); show(view === 'graph' ? view : 'script');
   if (message) toast(message, { undo: () => open(before) });
 }
 $('#new').addEventListener('click', () => open({ version: v.id }, 'Started a new project'));
@@ -209,6 +222,7 @@ $('#import').addEventListener('click', () => {
 $('#theme').addEventListener('click', () => { setTheme(document.documentElement.dataset.theme === 'blue' ? 'white' : 'blue'); drawing.draw(); });
 $('#about').addEventListener('click', () => dialog('About', [
   h('p', {}, 'Write command block builds as text or as a graph, and take them to any version of Minecraft: Java Edition since command blocks were added in 1.4.2.'),
+  h('p', {}, 'New to this? Start with ', h('a', { href: '#learn/blocks', onclick: (e) => e.target.closest('dialog').close() }, 'the first lesson'), '. The lessons owe a lot to the wiki of ', h('a', { href: 'https://minecraftcommands.github.io/wiki/', target: '_blank', rel: 'noopener' }, 'r/MinecraftCommands'), ' and to the ', h('a', { href: 'https://minecraft.wiki/', target: '_blank', rel: 'noopener' }, 'Minecraft Wiki'), '.'),
   h('p', {}, 'The script format and the original Command Block Assembler are by ', h('a', { href: 'https://www.reddit.com/user/GalSergey', target: '_blank', rel: 'noopener' }, 'GalSergey'), '. You can support them on ', h('a', { href: 'https://www.patreon.com/GalSergey', target: '_blank', rel: 'noopener' }, 'Patreon'), ' or look at ', h('a', { href: 'https://modrinth.com/user/GalSergey', target: '_blank', rel: 'noopener' }, 'their data packs'), '. Thank you to Mr. Papaveraceae for the support.'),
   h('h3', {}, 'The script'), h('pre', { class: 'cheat' }, '# In chat          runs once, no command block\n# Setup            runs once when placed\n# Controller       runs every tick\n# Manual           runs when powered\n\n[RUA] [CCA] [IUN]  Repeating/Chain/Impulse,\n                   Conditional/Unconditional,\n                   Always active/Needs redstone\n[button] [lever]   put one on top\n[sign] a | b | c   sign on the front\n[red_wool]         pad for a redstone block\n\nBlank lines before a heading leave a gap.\nOther lines starting with # are notes.'),
   h('p', { class: 'hint' }, 'Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.')]));
@@ -220,7 +234,7 @@ editor.game = game; editor.v = v; editor.area.value = project.script; graph.v = 
 if (project.graph) graph.load(project.graph, { fit: false });
 setVersion(project.version);
 $('#loading').remove(); document.body.classList.add('ready');
-show(!shared && location.hash === '#graph' ? 'graph' : /^#(codex|screen)$/.test(location.hash) ? location.hash.slice(1) : 'script');
+{ const r = route(); show(r ? r[1] : 'script', r?.[2]); }
 if (shared) toast('Opened from a link');
-addEventListener('hashchange', async () => { if (!location.hash.startsWith('#p=')) return; try { const p = fromShare(await unpack(location.hash.slice(3))); history.replaceState(null, '', location.pathname); open(p, 'Opened from a link'); } catch (e) { toast(e.message, { tone: 'bad' }); } });
-window.blueprint = { game, project, editor, graph, drawing, output, screen, setVersion, show };
+addEventListener('hashchange', async () => { const r = route(); if (r) return show(r[1], r[2]); if (!location.hash.startsWith('#p=')) return; try { const p = fromShare(await unpack(location.hash.slice(3))); history.replaceState(null, '', location.pathname); open(p, 'Opened from a link'); } catch (e) { toast(e.message, { tone: 'bad' }); } });
+window.blueprint = { game, project, editor, graph, drawing, output, screen, learn, tools, setVersion, show };
