@@ -1,5 +1,7 @@
 // Ready-made builds. `from` and `to` are the versions the text works in as written; the tests check it.
+// One with a `graph` instead of text is a file in data/examples, drawn as cards.
 export const EXAMPLES = [
+  { name: 'The Hollow King', from: '1.21.5', about: 'A boss fight in three phases, with guards, a boss bar and a reward. 150 cards on the graph.', graph: 'examples/hollow-king.json' },
   { name: 'Random button', from: '1.20.2', about: 'One button, five possible outcomes.', text: `# In chat
 scoreboard objectives add rnd dummy
 
