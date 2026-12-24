@@ -2,7 +2,7 @@
 // and hearts, chat and other words on top. What happens is written in core/book/; this file only draws it.
 import { loadFile } from '../core/data.js';
 import { readState } from '../core/model.js';
-import { moment, clamp } from '../core/book/stage.js';
+import { moment, clamp, heard } from '../core/book/stage.js';
 import { stock, blockMesh, itemMesh, entityMesh, gridMesh, times } from './viewer.js';
 import { GameFont, css } from './font.js';
 
@@ -50,7 +50,10 @@ export class Film {
   stop() { this.drop(); this.canvas.getContext('2d').clearRect(0, 0, this.canvas.width, this.canvas.height); }
   restore() { this.made.clear(); this.grids.clear(); this.batch = null; this.load().then(() => this.viewer.draw()); }
   set(value) { this.value = value; this.t = 0; this.viewer.draw(); }
-  step(dt) { if (!this.playing) return false; this.t += dt / 50; return true; }
+  /** `this.sound`, when someone wants to hear the scene, is called with everything that starts to sound. */
+  step(dt) { if (!this.playing) return false; const t = this.t; this.t += dt / 50; if (this.sound) for (const q of heard(this.scene, this.value, t, this.t)) this.sound(q); return true; }
+  /** Is there anything to hear at all? */
+  get audible() { return (this.loud ??= (() => { for (let t = 0; t < (this.scene.loop || 120); t += 2) if (heard(this.scene, this.value, t, t + 2).length) return true; return false; })()); }
 
   /** Scenes only name the states that matter. The rest are as usual. */
   full(text) { let r = this.whole.get(text); if (!r) { const [id, st] = readState(text), usual = Object.fromEntries(Object.entries(this.states(id) || {}).map(([k, x]) => [k, x[0]])); this.whole.set(text, (r = [id, { ...usual, ...st }])); r.text = `${id}[${Object.entries(r[1]).map((e) => e.join('=')).join(',')}]`; } return r; }

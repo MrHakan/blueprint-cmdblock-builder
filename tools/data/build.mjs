@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { LEGACY_GRAMMAR } from './legacy-grammar.mjs';
+import { soundData } from './sounds.mjs';
 
 const RAW = process.env.BP_CACHE || '.cache/data';
 const here = import.meta.dirname;
@@ -96,6 +97,9 @@ const latestKey = (table, i) => Object.keys(table).filter((k) => at(k) <= i).at(
 const unknown = new Set();
 // listed by the game, but refused unless the world was made with an experiment. From tools/ingame/experiments.mjs
 const EXPERIMENTS = JSON.parse(fs.readFileSync(new URL('experiments.json', import.meta.url)));
+const sound = soundData(releases, RAW);
+// before 1.14 there is no report of the sounds, but the list the game plays from names them all
+for (const l of sound.lists) for (let i = l.from; i <= l.to; i++) if (!read(releases[i].id, 'registries')) for (const id of l.ids) add('sound_event', id, i);
 releases.forEach(({ id }, i) => {
   const r = read(id, 'registries');
   if (r) {
@@ -171,7 +175,8 @@ write('commands.json', { parsers, pool, trees });
 write('registries.json', registries);
 write('states.json', { shapes, blocks: states });
 write('components.json', { values, items: comp });
-write('flattening.json', { ...legacy.flattening, entities: legacy.renamed1_11 });
+write('flattening.json', { ...legacy.flattening, entities: legacy.renamed1_11, sounds: sound.names });
+write('sounds.json', sound.sounds);
 const pics = (dir) => fs.readdirSync(path.join(here, '../../assets', dir)).filter((f) => f.endsWith('.png')).map((f) => f.slice(0, -4)).sort();
 write('icons.json', [...pics('minecraft-id'), ...pics('effects')]);
 console.log(`${releases.length} releases (${releases[0].id} to ${releases.at(-1).id}), ${pool.length} command nodes, ${parsers.length} argument types, ${(total / 1024).toFixed(0)} kB gzipped in total`);

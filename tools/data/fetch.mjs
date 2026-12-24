@@ -39,6 +39,7 @@ fs.writeFileSync(path.join(RAW, 'releases.json'), JSON.stringify(releases, null,
 
 const jobs = releases.map((v) => async () => {
   const dir = path.join(RAW, v.id);
+  await get(v.url, path.join(dir, 'version.json'));
   if (v.date >= '2019-04-23') {
     for (const f of ['commands', 'registries', 'blocks']) {
       if (!(await get(`${MCMETA}/${v.id}-summary/${f}/data.min.json`, path.join(dir, `${f}.json`)))) throw new Error(`${v.id} has no ${f} report yet`);
@@ -46,7 +47,6 @@ const jobs = releases.map((v) => async () => {
     await get(`${MCMETA}/${v.id}-summary/version.json`, path.join(dir, 'meta.json'));
     if (v.date >= '2024-04-01') await get(`${MCMETA}/${v.id}-summary/item_components/data.min.json`, path.join(dir, 'item_components.json'));
   } else if (withJars) {
-    await get(v.url, path.join(dir, 'version.json'));
     const { downloads } = JSON.parse(fs.readFileSync(path.join(dir, 'version.json')));
     for (const side of ['server', 'client']) await get(downloads[side].url, path.join(dir, `${side}.jar`));
   }
@@ -57,6 +57,15 @@ if (withJars) {
     jobs.push(() => get(`${PRISMARINE}/${v}/${f}.json`, path.join(RAW, 'prismarine', v, `${f}.json`)));
   }
 }
-let next = 0;
-await Promise.all(Array.from({ length: 8 }, async () => { while (next < jobs.length) await jobs[next++](); }));
+const work = async () => { let next = 0; await Promise.all(Array.from({ length: 8 }, async () => { while (next < jobs.length) await jobs[next++](); })); jobs.length = 0; };
+await work();
+// the sounds: lists of files and what each sound plays. The files themselves are not needed
+const assets = new Map(); for (const v of releases) { const a = JSON.parse(fs.readFileSync(path.join(RAW, v.id, 'version.json'))).assetIndex; assets.set(a.id, a.url); }
+for (const [id, url] of assets) jobs.push(async () => {
+  const file = path.join(RAW, 'assets', `${id}.json`); await get(url, file); const { objects } = JSON.parse(fs.readFileSync(file)), list = objects['minecraft/sounds.json'] || objects['sounds.json'];
+  if (list) await get(`https://resources.download.minecraft.net/${list.hash.slice(0, 2)}/${list.hash}`, path.join(RAW, 'assets', `${id}-sounds.json`));
+});
+// subtitles, newest last. Older versions have words for sounds that are gone
+for (const id of ['1.14.4', '1.16.5', '1.19.4', '1.20.4', releases.at(-1).id]) jobs.push(() => get(`${MCMETA}/${id}-assets-json/assets/minecraft/lang/en_us.json`, path.join(RAW, 'assets', `lang-${id}.json`)));
+await work();
 console.log(`${releases.length} releases, ${releases[0].id} to ${releases.at(-1).id}`);

@@ -455,6 +455,7 @@ export const PARSERS = {
   'legacy:coord': (r, ctx) => coords(r, ctx, 1),
   'legacy:rotation': (r, ctx) => coords(r, ctx, 2),
   'legacy:word': word('a word'),
+  'legacy:sound': (r, ctx) => { const s = r.pos, w = r.while(/[^ \t\r\n]/); ctx.hint(s, r.pos, () => ctx.reg.list('sound_event', ctx.v.index), 'sound'); if (!w) r.fail('Missing a sound'); ctx.tok('id', s, r.pos); checkId(ctx, 'sound_event', w.replace('minecraft:', ''), s, r.pos); },
   'legacy:greedy': greedy,
   'legacy:gamemode': (r, ctx) => oneOf(r, ctx, [...MODES.slice(0, ctx.v.since('1.8') ? 4 : 3), ...'0123'.slice(0, ctx.v.since('1.8') ? 4 : 3), 's', 'c', 'a', ...(ctx.v.since('1.8') ? ['sp'] : [])], 'a game mode', /[^ \t\r\n]/),
   'legacy:difficulty': (r, ctx) => oneOf(r, ctx, ['peaceful', 'easy', 'normal', 'hard', '0', '1', '2', '3', 'p', 'e', 'n', 'h'], 'a difficulty', /[^ \t\r\n]/),

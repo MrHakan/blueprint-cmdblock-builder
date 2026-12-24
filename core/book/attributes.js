@@ -2,6 +2,7 @@
 // side by side, the one in the back is as usual.
 import { walk, fly, clamp, lerp, smooth, chance } from './stage.js';
 import { mortal } from './rules.js';
+import { ATTRIBUTE_NOISE } from './noises.js';
 
 const G = 'grass_block', S = 'stone';
 const n1 = (x) => String(Math.round(x * 100) / 100), range = (value, min, max, step) => ({ type: 'range', value, min, max, step }), steps = (value, ...list) => ({ type: 'steps', value, list });
@@ -16,12 +17,12 @@ export const throughArmor = (hit, armor, tough = 0) => hit * (1 - clamp(armor - 
 /** Someone comes closer and goes away again. The stage is short, so the way is written above. */
 const apart = (s, v, far) => { const k = 0.5 - 0.5 * Math.cos((s.t / 160) * Math.PI * 2), d = lerp(far, 2, k), x = lerp(4, -1.6, k), dx = Math.sin((s.t / 160) * Math.PI * 2); return { d, x, yaw: dx > 0 ? 90 : -90, walk: k * 5.6, stride: Math.min(1, Math.abs(dx) * 3), near: d <= v }; };
 const WIDE = { lo: [-5, -1, -2], hi: [5, 3, 2] };
-const fall = (s, t, high, damage, note) => { s.floor(G, 2, 1).fill(-2, 0, 0, -2, high - 1, 0, S); const w = walk([[5, -2, 0], [22, -1, 0]], t), f = fly({ y: high }, Math.max(0, t - 20)), down = f.landed >= 0; s.mob('player', w.x, t < 20 ? high : f.y, 0, { ...w, yaw: -90, hurt: down && damage > 0 && t - 20 - f.landed < 10 }); s.hearts(down ? 20 - damage : 20).show('food', 20); s.say(down ? note : `A fall of ${high} blocks`); };
+const fall = (s, t, high, damage, note) => { s.floor(G, 2, 1).fill(-2, 0, 0, -2, high - 1, 0, S); const w = walk([[5, -2, 0], [22, -1, 0]], t), f = fly({ y: high }, Math.max(0, t - 20)), down = f.landed >= 0; s.mob('player', w.x, t < 20 ? high : f.y, 0, { ...w, yaw: -90, cry: damage > 4 ? 'entity.player.big_fall' : 'entity.player.small_fall', hurt: down && damage > 0 && t - 20 - f.landed < 10 }); s.hearts(down ? 20 - damage : 20).show('food', 20); s.say(down ? note : `A fall of ${high} blocks`); };
 const SPEED = 4.317;
 /** Two players who run the same way, again and again. */
 const race = (s, t, usual, v, speed, floor, o = {}) => { s.fill(-5, -1, -2, 5, -1, 2, (x, y, z) => (z ? floor : 'dirt_path')); lanes(s, usual, v, (z, q, name) => { const d = (t / 20) * speed(q), x = (d % 10.4) - 5.2; s.mob('player', x, o.y ?? 0, z, { yaw: -90, walk: d, ...(o.pose ? { pose: o.pose } : {}), stride: d ? 1 : 0 }).label(name, x, (o.y ?? 0) + 2.25, z); }); s.say(`Yours: ${n1(speed(v))} blocks a second`); };
 /** Two players who break the same block. `ticks` says how long it takes. */
-const mine = (s, t, usual, v, ticks, block, tool, water) => { s.floor(water ? 'sand' : G, 2); if (water) s.fill(-2, 0, -2, 2, 2, 2, 'water'); lanes(s, usual, v, (z, q, name) => { const need = ticks(q), a = t % (Math.max(6, need) + 14), busy = a < need; if (busy) s.set(1, 0, z, block).crack(1, 0, z, need === Infinity ? 0.001 : a / need); else s.puff('block', 1, 0.6, z, a - need, { seed: 2 }); s.mob('player', -0.4, 0, z, { yaw: -90, hold: tool, swing: busy ? (t % 8) / 8 : 0 }).label(name, -0.4, 2.25, z); }); };
+const mine = (s, t, usual, v, ticks, block, tool, water) => { s.floor(water ? 'sand' : G, 2); if (water) s.fill(-2, 0, -2, 2, 2, 2, 'water'); lanes(s, usual, v, (z, q, name) => { const need = ticks(q), a = t % (Math.max(6, need) + 14), busy = a < need; if (busy) s.set(1, 0, z, block).crack(1, 0, z, need === Infinity ? 0.001 : a / need); else { s.puff('block', 1, 0.6, z, a - need, { seed: 2 }); s.sound('block.stone.break', t - a + need); } s.mob('player', -0.4, 0, z, { yaw: -90, hold: tool, swing: busy ? (t % 8) / 8 : 0 }).label(name, -0.4, 2.25, z); }); };
 const pops = (x) => clamp(x, 0, 60000000);
 
 export const ATTRIBUTES = {
@@ -53,7 +54,7 @@ export const ATTRIBUTES = {
   movement_efficiency: A('How little someone is slowed by soul sand and honey blocks. 1 is not slowed at all.', range(0, 0, 1, 0.05), 200, (s, t, v) => race(s, t, 0, v, (q) => SPEED * lerp(0.4, 1, q), 'soul_sand'), { view: { lo: [-5.5, -1, -2], hi: [5.5, 2.6, 2] } }),
   movement_speed: A('How fast someone walks. Players have 0.1, mobs mostly between 0.2 and 0.35, which means something else for them.', range(0.1, 0, 0.6, 0.01), 200, (s, t, v) => race(s, t, 0.1, v, (q) => (SPEED * q) / 0.1, G), { view: { lo: [-5.5, -1, -2], hi: [5.5, 2.6, 2] } }),
   name_tag_distance: A('From how many blocks away the name above someone can be seen.', range(64, 0, 200, 1), 160, (s, t, v) => { s.fill(-5, -1, -1, 5, -1, 1, G); const a = apart(s, v, Math.max(90, v * 1.4)); s.mob('player', -4, 0, 0, { yaw: -90 }).mob('player', a.x, 0, 0, a); if (a.near) s.label('Alex', a.x, 2.3, 0); s.say(`${Math.round(a.d)} blocks away`); }, { view: WIDE }),
-  oxygen_bonus: A('How much longer the air lasts under water. The enchantment Respiration adds to it.', range(0, 0, 10, 1), 200, (s, t, v) => { s.floor('sand', 1).fill(-1, 0, -1, 1, 2, 1, 'water'); const air = clamp(1 - t / (50 * (1 + v))), out = Math.max(0, t - 50 * (1 + v)); s.mob('player', 0, 0.1 + Math.sin(t / 9) * 0.05, 0, { hurt: out > 0 && out % 20 < 6 }).emit('bubble', 0, 1.7, 0, { every: 6 }).hearts(out > 0 ? 20 - 2 * (Math.floor(out / 20) + 1) : 20).show('food', 20).show('air', air).say(`Air for about ${15 * (1 + v)} seconds`); }),
+  oxygen_bonus: A('How much longer the air lasts under water. The enchantment Respiration adds to it.', range(0, 0, 10, 1), 200, (s, t, v) => { s.floor('sand', 1).fill(-1, 0, -1, 1, 2, 1, 'water'); const air = clamp(1 - t / (50 * (1 + v))), out = Math.max(0, t - 50 * (1 + v)); s.mob('player', 0, 0.1 + Math.sin(t / 9) * 0.05, 0, { cry: 'entity.player.hurt_drown', hurt: out > 0 && out % 20 < 6 }).emit('bubble', 0, 1.7, 0, { every: 6 }).hearts(out > 0 ? 20 - 2 * (Math.floor(out / 20) + 1) : 20).show('food', 20).show('air', air).say(`Air for about ${15 * (1 + v)} seconds`); }),
   safe_fall_distance: A('How many blocks someone can fall without being hurt.', range(3, 0, 20, 1), 100, (s, t, v) => { const d = Math.max(0, 8 - v); fall(s, t, 8, d, d ? `The fall takes ${n1(d)}` : 'No harm at all'); }),
   scale: A('How big someone is. Reach, step height and speed do not change with it.', range(1, 0.1, 4, 0.1), 120, (s, t, v) => { s.floor(G, 3, 2).mob('player', -1.6, 0, 0, { yaw: 10, walk: t * 0.1, stride: 0.6 }).label('Usual: 1', -1.6, 2.3, 0); s.mob('player', 1, 0, 0, { yaw: 10, scale: v, walk: t * 0.1 * v, stride: 0.6 }).label(`Yours: ${n1(v)}`, 1, 1.95 * v + 0.3, 0); }, { view: { lo: [-3, -1, -2], hi: [3.4, 4.6, 2] } }),
   sneaking_speed: A('How fast someone sneaks, compared with walking. 1 is as fast as walking. The enchantment Swift Sneak adds to it.', range(0.3, 0, 1, 0.05), 200, (s, t, v) => race(s, t, 0.3, v, (q) => SPEED * q, G, { pose: 'sneak' }), { view: { lo: [-5.5, -1, -2], hi: [5.5, 2.6, 2] } }),
@@ -69,6 +70,8 @@ export const ATTRIBUTES = {
 function waypoints(s, t, reach, whose) {
   s.floor(G, 4, 2).mob('player', 0, 0, 1.4, { yaw: 180 }); const list = []; [['Alex', 100, -2.4, 'green'], ['Efe', 30, 1.8, '#ff5555']].forEach(([name, d, x0, color], i) => { const x = x0 + Math.sin(t / 25 + i * 2) * 0.9, seen = d <= pops(reach(i)); s.mob('player', x, 0, -1.4, { yaw: Math.cos(t / 25 + i * 2) > 0 ? -90 : 90, walk: 10 + x }).label(`${name}, ${d} blocks away`, x, 2.3 + i * 0.35, -1.4); if (seen) list.push({ at: clamp(x / 4, -1, 1), color }); }); s.show('locator', list).say(whose ? (list.length > 1 ? 'Alex is on your bar' : 'Alex is hidden') : list.length ? `${list.length} on the bar` : 'Nobody on the bar');
 }
+
+for (const [id, noise] of Object.entries(ATTRIBUTE_NOISE)) { const { scene } = ATTRIBUTES[id], { draw } = scene; scene.draw = (s, t, v) => { draw(s, t, v); noise(s, t, v); }; }
 
 const snake = (s) => s.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
 /** Older versions wrote generic.maxHealth, then generic.max_health, then max_health. */

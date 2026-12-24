@@ -30,7 +30,7 @@ export function fly({ y = 0, up = 0, side = 0, gravity = 0.08, drag = 0.98, air 
 }
 
 export class Moment {
-  constructor(t = 0) { this.t = t; this.grid = new Map(); this.things = []; this.puffs = []; this.cracks = []; this.lines = []; this.labels = []; this.chats = []; this.hud = {}; this.sky = null; this.light = 1; this.weather = null; this.orb = null; this.note = null; }
+  constructor(t = 0) { this.t = t; this.grid = new Map(); this.things = []; this.puffs = []; this.cracks = []; this.lines = []; this.labels = []; this.chats = []; this.sounds = []; this.hud = {}; this.sky = null; this.light = 1; this.weather = null; this.orb = null; this.note = null; }
 
   // ---- blocks that stand on the grid. The middle of block 0 is at 0
   set(x, y, z, block) { if (block && block !== 'air') this.grid.set(`${x},${y},${z}`, block); else this.grid.delete(`${x},${y},${z}`); return this; }
@@ -65,6 +65,11 @@ export class Moment {
   /** What the picture means right now. */
   say(text) { this.note = text; return this; }
 
+  // ---- what is heard. A sound starts at tick `at`
+  sound(id, at, { volume = 1, pitch = 1 } = {}) { if (this.t >= at) this.sounds.push({ id, at, volume, pitch }); return this; }
+  /** The same sound again and again. Only the last one so far is written down. */
+  beat(id, from, every, to = Infinity, o) { const t = Math.min(this.t, to); return t < from ? this : this.sound(id, from + Math.floor((t - from) / every) * every, o); }
+
   // ---- the sky. Time is in game ticks: 6000 is noon, 18000 is midnight
   time(day) {
     const d = ((day % 24000) + 24000) % 24000, a = ((d - 6000) / 24000) * TAU, up = Math.cos(a), k = clamp(up * 2 + 0.5); this.light = lerp(0.36, 1, k);
@@ -72,6 +77,20 @@ export class Moment {
   }
   dark(k = 0.45, top = 0x080a14, low = 0x141a2c) { this.light = k; this.sky = [top, low]; return this; }
   rain(kind, amount = 1) { this.weather = { kind, amount }; if (amount > 0) { this.light *= lerp(1, 0.72, amount); if (this.sky) this.sky = this.sky.map((c) => mix(c, 0x5a6472, amount * 0.85)); else this.sky = [mix(0x78a7ff, 0x59626f, amount), mix(0xb9d2fd, 0x7c8694, amount)]; } return this; }
+}
+/** What a block sounds like under a foot or a pickaxe. */
+const FEEL = [[/^(grass_block|short_grass|dirt_path|mycelium|podzol)/, 'grass'], [/snow/, 'snow'], [/^(sand|red_sand)$/, 'sand'], [/^(dirt|farmland|gravel)/, 'gravel'], [/soul_sand/, 'soul_sand'], [/netherrack/, 'netherrack'], [/nylium/, 'nylium'], [/^sculk/, 'sculk'], [/moss_block/, 'moss'], [/planks|oak|chest|crafting|bookshelf/, 'wood'], [/copper/, 'copper']];
+const feel = (block) => FEEL.find(([re]) => re.test(block))?.[1] || 'stone';
+const VOICE = { cow: 'cow', trader_llama: 'llama', wither: 'wither' }, STRIDE = 1.67;
+/** Every sound that starts after t0 and not later than t1: written ones, steps, cries and digging. */
+export function heard(scene, value, t0, t1) {
+  const a = moment(scene, t0, value), b = moment(scene, t1, value), again = b.t < a.t, out = b.sounds.filter((q) => again || q.at > a.t), mobs = (s) => s.things.filter((q) => q.is === 'mob'), A = again ? [] : mobs(a), B = mobs(b);
+  if (A.length === B.length) B.forEach((q, i) => {
+    const p = A[i]; if (p.id !== q.id) return; if (q.hurt && !p.hurt && !q.dying) out.push({ id: q.cry || `entity.${VOICE[q.id] || q.id}.hurt`, volume: 1, pitch: 1 });
+    if ((q.stride ?? 1) > 0.2 && q.walk !== undefined && Math.floor(q.walk / STRIDE) !== Math.floor(p.walk / STRIDE) && !/bee|phantom|ghast/.test(q.id)) { const under = b.grid.get(`${Math.round(q.x)},${Math.ceil(q.y - 0.01) - 1},${Math.round(q.z)}`) || b.grid.get(`${Math.round(q.x)},${Math.floor(q.y)},${Math.round(q.z)}`); if (under && !/^(water|lava)/.test(under)) out.push({ id: `block.${feel(under)}.step`, volume: 0.3, pitch: 1 }); }
+  });
+  if (b.cracks.length && Math.floor(b.t / 4) !== Math.floor(a.t / 4)) { const [x, y, z] = b.cracks[0], block = b.grid.get(`${x},${y},${z}`); if (block) out.push({ id: `block.${feel(block)}.hit`, volume: 0.35, pitch: 0.6 }); }
+  return out;
 }
 /** Plays a scene at one moment. */
 export function moment(scene, t, value) { const s = new Moment(scene.loop ? ((t % scene.loop) + scene.loop) % scene.loop : t); scene.draw(s, s.t, value); return s; }

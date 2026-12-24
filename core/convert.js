@@ -3,6 +3,7 @@
 // afterwards is reported, never hidden.
 import { Reader, parseValue, stringify, field } from './snbt.js';
 import { loadFile } from './data.js';
+import { soundName } from './sounds.js';
 import { parseScript } from './script.js';
 
 let tables;
@@ -64,13 +65,14 @@ export class Converter {
     if (this.up) {
       if (this.crosses('1.11')) t = this.ids11(t);
       if (this.crosses('1.13')) return slash + this.flatten(t).join(' ');
-    } else if (this.crosses('1.13')) return text;       // nothing maps new /execute back onto the old one reliably
+    } else if (this.crosses('1.13')) return t[0] === 'playsound' && !/\[/.test(t[3] || '') ? slash + this.sound(t).join(' ') : text;       // nothing maps new /execute back onto the old one reliably
     return slash + this.modern(t).join(' ');
   }
 
   // ------------------------------------------------------------------------------- 1.13 and later, both ways
   modern(t) {
     const c = t[0], up = this.up;
+    if (c === 'playsound' || c === 'stopsound') return this.sound(t).map((x, i) => (i === 1 && c === 'playsound' ? x : this.word(x)));
     if (c === 'execute' || c === 'return') {
       const run = t.indexOf('run');
       if (run > 0) return [...t.slice(0, run).map((x) => this.word(x)), 'run', ...this.modern(t.slice(run + 1))];
@@ -105,6 +107,14 @@ export class Converter {
     const text = c === 'tellraw' ? 2 : c === 'title' && /^(title|subtitle|actionbar)$/.test(t[2]) ? 3 : 0;
     if (text && t.length > text) return [...t.slice(0, text).map((x) => this.word(x)), this.text(t.slice(text).join(' '))];
     return t.map((x) => this.word(x));
+  }
+
+  /** Sounds got new names in 1.9 and 1.13, and a category in 1.9. */
+  sound(t) {
+    const at = t[0] === 'playsound' ? 1 : 3; t = [...t];
+    if (t[at]) { const name = bare(t[at]), now = soundName(name, this.from, this.to, this.tables, this.game); if (now !== name) { this.note(`The sound ${name} is called ${now} in ${this.to.id}`); t[at] = now; } }
+    if (at === 1 && this.crosses('1.9')) { if (this.up) { if (t.length > 2) t.splice(2, 0, 'master'); this.note('/playsound asks for a category since 1.9'); } else { t.splice(2, 1); if (t.length < 3) t[2] = '@p'; this.note('/playsound has no category before 1.9'); } }
+    return t;
   }
 
   /** Item stacks, block entity data and entity names wherever they turn up in a command. */
@@ -311,6 +321,7 @@ export class Converter {
       case 'toggledownfall': this.note('/toggledownfall is gone since 1.13. This turns the weather to clear'); return ['weather', 'clear'];
       case 'summon': return done(['summon', ENTITIES_13[bare(t[1])] || t[1], ...t.slice(2, 5), ...(t[5] ? [this.entityNbt(t.slice(5).join(' '))] : [])]);
       case 'particle': return done(['particle', PARTICLES_13[t[1]] || t[1], ...t.slice(2, 9), ...(t[9] ? [t[9]] : t.length === 9 ? ['0'] : []), ...(t[10] ? [t[10]] : []), ...(t[11] ? [S(t[11])] : [])]);
+      case 'playsound': case 'stopsound': return done(this.sound(t).map((x, i) => (i === 1 && c === 'playsound' ? x : S(x))));
       case 'time': return done(t);
       case 'title': return done([c, S(t[1]), t[2], ...(t[3] ? [t.slice(3).join(' ')] : [])]);
       case 'function': if (t[2]) return done(['execute', t[2], 'entity', S(t[3]), 'run', 'function', t[1]]); return done(t);

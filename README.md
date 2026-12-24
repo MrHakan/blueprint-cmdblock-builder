@@ -15,7 +15,7 @@ Write them as text or as a graph, watch them take shape in 3D, and take them int
 - **Rewriting.** Paste a 1.8 script into 26.4.1 and press *Rewrite*. `/execute`, selectors, data values, enchantment numbers, item NBT, JSON text, game rules and more are brought up to date, and you see every change with its reason.
 - **Graph.** The same build as connected cards. A card says what should happen and is written in each version's own syntax, so one graph works for 1.8 and for today.
 - **Screen.** Type and colour titles, action bars, boss bars, scoreboards, chat messages, signs, items and books right on a picture of the game. One click puts them into the script or the graph, and they open again from there. The preview shows what the chosen version can really do.
-- **Codex.** Look up any item, block, entity, effect, game rule, sound or command: which versions have it, its block states or default components, and how to write it. Blocks, items, mobs, biomes and structures turn in 3D, and clicking a block state changes both the model and the command. Every particle, game rule and attribute is explained and has a small animated scene. Change the value and watch what it does; the command changes with it.
+- **Codex.** Look up any item, block, entity, effect, game rule, sound or command: which versions have it, its block states or default components, and how to write it. Blocks, items, mobs, biomes and structures turn in 3D, and clicking a block state changes both the model and the command. Every particle, game rule and attribute is explained and has a small animated scene. Change the value and watch what it does; the command changes with it. Every sound since 1.6.1 can be played, as it sounded in the version you picked. Search for a name or for what the subtitle says, such as *zombie groans*. The scenes have sound too, once you turn it on.
 - **Sharing.** A link holds the whole build. There is no server and nothing is uploaded.
 
 ### How it gets built in each era
@@ -86,6 +86,14 @@ What happens in the animated scenes is written by hand in `core/book/`, after re
 
 Older names lead to today's model, so `wool 14` in 1.12 shows red wool. Looks that changed over the years, such as the textures before 1.14, are not kept: every version shows today's.
 
+## Where the sounds come from
+
+The sound files are not part of this site. When you press play, your browser gets the file from Mojang's own server, `resources.download.minecraft.net`, where the launcher gets it too. Nothing is loaded from there before that. `data/sounds.json` only knows which sound plays which files in which version.
+
+Most sounds were renamed in 1.9 and 1.13. Old and new names were matched by the files they share, so **Other names** in the codex and the version converter know that `mob.zombie.say` is `entity.zombie.ambient`.
+
+Safari plays these files (Ogg Vorbis) only in newer versions.
+
 ## Run it yourself
 
 There is nothing to install or build. You need [Node.js](https://nodejs.org) 20.11 or newer.
@@ -100,7 +108,7 @@ npm test
 | `core/` | The engine. No browser needed: versions, command checking, layout, exports, converting, graph |
 | `core/book/` | What every particle, game rule and attribute does, and the scenes that show it |
 | `ui/`, `styles/` | The page |
-| `data/` | Command trees, registries, block states and components for all versions. Generated, about 170 kB compressed |
+| `data/` | Command trees, registries, block states and components for all versions. Generated, about 180 kB compressed, plus 270 kB for the sounds when you open them |
 | `tools/data/` | Makes `data/` from Mojang's reports |
 | `tools/previews/` | Makes `data/3d/`, `assets/3d/` and the screen font from the game |
 | `tools/ingame/` | Runs builds inside the real game |
