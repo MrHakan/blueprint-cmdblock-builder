@@ -14,7 +14,8 @@ export const KINDS = {
 };
 const HEADING = /^#\s?(in chat|setup|controller|command blocks?|manual)\b\s*[:\-–]?\s*(.*)$/i;
 const KIND_OF = (h) => (/^command/i.test(h) ? 'controller' : /^in chat/i.test(h) ? 'chat' : h.toLowerCase());
-export const headingKind = (line) => { const m = line.trim().match(HEADING); return m ? KIND_OF(m[1]) : null; };
+export const readHeading = (line) => { const m = line.trim().match(HEADING); return m ? { kind: KIND_OF(m[1]), title: m[2] } : null; };
+export const headingKind = (line) => readHeading(line)?.kind ?? null;
 
 const FIRST = { setup: { type: 'I', auto: true }, controller: { type: 'R', auto: true }, manual: { type: 'I', auto: false } };
 
@@ -59,8 +60,10 @@ export function parseScript(text) {
       else problems.push({ ...span, message: `[${name}] is not a modifier. Use [RUA]-style block settings, a [button], [lever], [sign] or [wool]` });
       at = end + 1;
     }
+    item.mods = src.slice(0, at);
     while (src[at] === ' ') at++;
     let body = src.slice(at);
+    item.written = body;
     let col = lead + at;
 
     if (item.sign) {

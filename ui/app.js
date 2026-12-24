@@ -33,7 +33,7 @@ const { timeline } = game;
 setPictures(pictures);
 
 // ------------------------------------------------------------------------------------------ the project
-const blank = () => ({ name: '', version: timeline.latest.id, script: '', graph: null, facing: 'north', wrap: 0, quiet: null, egg: null, credit: null, drawn: false, screen: null });
+const blank = () => ({ name: '', version: timeline.latest.id, script: '', graph: null, facing: 'north', wrap: 0, quiet: null, egg: null, credit: null, drawn: false, mirror: false, screen: null });
 const project = Object.assign(blank(), await firstProject());
 if (!timeline.has(project.version)) project.version = timeline.latest.id;
 let v = timeline.get(project.version), view = 'script';
@@ -58,7 +58,7 @@ const save = debounce(() => { if (!store.set(SAVE, project)) toast('The browser 
 // ------------------------------------------------------------------------------------------ the pieces
 const suggest = new Suggest();
 const editor = new ScriptEditor($('#editor'), { suggest, onChange: (text, quiet) => { if (text === project.script) return; project.script = text; if (!quiet) { project.drawn = false; } changed(); }, onCaret: () => status() });
-const graph = new GraphView($('#graph'), { game, tables, suggest, onChange: (g, r) => { project.graph = g; project.drawn = true; project.script = r.script; editor.set(r.script); changed(); } });
+const graph = new GraphView($('#graph'), { game, tables, suggest, onChange: (g, r) => { project.graph = g; project.drawn = true; project.mirror = false; project.script = r.script; editor.set(r.script); changed(); } });
 const drawing = new Drawing($('#drawing'), { onPick: (b) => { if (view === 'graph') graph.focusLine(b.line); else { show('script'); editor.goto(b.line, 0, 0); } }, onFacing: (f) => { project.facing = f; changed(); }, onWrap: (n) => { project.wrap = n; changed(); } });
 const output = new Output($('#output'), { game, onOption: (k, x) => { project[k] = x; changed(); } });
 const ruler = new Ruler($('#ruler'), timeline, { onPick: (i) => setVersion(timeline.list[i].id) });
@@ -179,14 +179,16 @@ function show(name, sub) {
   if (name === 'script') { editor.fit(); status(); }
   if (name === 'graph') {
     const has = project.graph?.nodes?.length;
-    if (!project.drawn && project.script.trim()) {
+    if (project.mirror) { if (pictured !== project.script) redraw(); } else if (!project.drawn && project.script.trim()) {
       if (!has) redraw(); else graph.ask('The script was edited after this graph was drawn.', [['Redraw from the script', redraw, true], ['Keep the graph, replace the script', () => graph.commit()]]);
     } else graph.ask('');
     requestAnimationFrame(() => { graph.wires(); graph.fit(); });
   }
   problems();
 }
-function redraw() { graph.load(graphFromScript(project.script)); project.graph = graph.graph; graph.tidy(); }
+/** Until someone changes a card, the graph is only a picture of the script, and the script stays as it is. */
+let pictured = null;
+function redraw() { graph.draw(graphFromScript(project.script)); Object.assign(project, { graph: graph.graph, drawn: false, mirror: true }); pictured = project.script; graph.ask(''); save(); }
 for (const b of document.querySelectorAll('[data-view-tab]')) b.addEventListener('click', () => show(b.dataset.viewTab));
 
 // ------------------------------------------------------------------------------------------ the top bar
