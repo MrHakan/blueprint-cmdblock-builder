@@ -101,7 +101,7 @@ export class Codex {
       await this.viewer.show(mesh, { keep, ...view }); if (late()) return; if (!keep && !matchMedia('(prefers-reduced-motion: reduce)').matches) this.viewer.spin = true;
       this.shownKey = key; this.scene = scene && mesh ? [scene, name] : null; this.sliceRow.hidden = !this.scene; this.babyRow.hidden = !baby;
       if (this.scene && !keep) { this.slice.max = mesh.scene.sy; this.slice.value = mesh.scene.sy; }
-      const sky = mesh?.scene?.sky; this.canvas.style.background = sky === undefined ? '' : `linear-gradient(#${sky.toString(16).padStart(6, '0')}, #${(mesh.scene.fog ?? sky).toString(16).padStart(6, '0')})`;
+      const sky = mesh?.scene?.sky ?? mesh?.scene?.fog; this.canvas.style.background = sky === undefined ? '' : `linear-gradient(#${sky.toString(16).padStart(6, '0')}, #${(mesh.scene.fog ?? sky).toString(16).padStart(6, '0')})`;
       const latest = this.game.timeline.latest; if (mesh && name.replace(/\[.*/, '') !== s.id && !['potion', 'enchantment'].includes(s.kind)) notes.push(`Drawn as ${name.replace(/\[.*/, '')}, its name in ${latest.id}.`); else if (mesh && v.index !== latest.index) notes.push(`Drawn as it looks in ${latest.id}.`);
       if (scene === 'biome') notes.unshift('A real piece of this biome, 32 blocks wide.');
       this.hint.textContent = mesh ? notes.join(' ') : ''; this.hint.hidden = !this.hint.textContent;

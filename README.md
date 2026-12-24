@@ -6,10 +6,12 @@ Write them as text or as a graph, watch them take shape in 3D, and take them int
 
 ![Blueprint](assets/screenshot.png)
 
+![The Screen page](assets/screen.png)
+
 ## What it does
 
 - **Version scale.** Every release is a mark on the ruler, coloured by whether your build works there. Drag along it and everything follows: checking, suggestions, the drawing and the exports.
-- **Real checking.** Commands are checked against the command tree of the version you picked, and ids against its registries. You are told *when* something changed: "mace was added in 1.20.5".
+- **Real checking.** Commands are checked against the command tree of the version you picked, and ids against its registries. You are told *when* something changed: "mace was added in 1.21".
 - **Rewriting.** Paste a 1.8 script into 26.4.1 and press *Rewrite*. `/execute`, selectors, data values, enchantment numbers, item NBT, JSON text, game rules and more are brought up to date, and you see every change with its reason.
 - **Graph.** The same build as connected cards. A card says what should happen and is written in each version's own syntax, so one graph works for 1.8 and for today.
 - **Screen.** Type and colour titles, action bars, boss bars, scoreboards, chat messages, signs, items and books right on a picture of the game. One click puts them into the script or the graph, and they open again from there. The preview shows what the chosen version can really do.
@@ -107,6 +109,8 @@ npm test
 ```
 
 This downloads the reports for every release and rebuilds `data/`. The new version appears on the scale. If the game changed how it stores things, `core/versions.js` is the one place that lists such differences.
+
+Some releases list blocks, items and mobs that they refuse unless a world was made with an experiment. `node tools/ingame/experiments.mjs --accept-eula <version>` asks a server which ones, and `tools/data/experiments.json` keeps the answer.
 
 ### Checking against the real game
 

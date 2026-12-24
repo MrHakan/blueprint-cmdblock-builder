@@ -94,6 +94,8 @@ const seen = Object.fromEntries(REGISTRIES.map((r) => [r, new Map()]));
 const add = (reg, id, i) => { const m = seen[reg]; if (!m.has(id)) m.set(id, []); const l = m.get(id); if (l.at(-1) !== i) l.push(i); };
 const latestKey = (table, i) => Object.keys(table).filter((k) => at(k) <= i).at(-1);
 const unknown = new Set();
+// listed by the game, but refused unless the world was made with an experiment. From tools/ingame/experiments.mjs
+const EXPERIMENTS = JSON.parse(fs.readFileSync(new URL('experiments.json', import.meta.url)));
 releases.forEach(({ id }, i) => {
   const r = read(id, 'registries');
   if (r) {
@@ -101,7 +103,8 @@ releases.forEach(({ id }, i) => {
       let list = r[reg] ?? (reg === 'worldgen/biome' ? r.biome : reg === 'worldgen/structure' ? r['worldgen/configured_structure_feature'] ?? r['worldgen/structure_feature'] ?? r.structure_feature : undefined);
       if (!list) { unknown.add(`${reg} missing in ${id}`); continue; }
       if (reg === 'advancement') list = list.filter((x) => !x.startsWith('recipes/'));
-      for (const x of list) add(reg, bare(x), i);
+      const refused = new Set((EXPERIMENTS[id]?.[reg] || '').split(' '));
+      for (const x of list) if (!refused.has(bare(x))) add(reg, bare(x), i);
     }
     // before 1.21.11 game rules were not a registry, but the command tree lists them
     if (!r.game_rule) for (const g of Object.keys(read(id, 'commands').children.gamerule.children)) add('game_rule', g, i);

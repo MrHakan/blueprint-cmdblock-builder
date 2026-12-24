@@ -54,12 +54,12 @@ export class ScreenEditor {
     const st = this.api.state(); if (this.placeShown === st.place) return; this.viewer ??= new Viewer(this.back, { fixed: { eye: [16, 20, 31], yaw: 0, pitch: 0.12, fov: 1.15 }, spin: false }); if (!this.viewer.ok) return;
     const want = (this.placeShown = st.place); let mesh; try { mesh = await sceneMesh('biome', want); } catch { this.placeShown = null; return; } if (want !== st.place) return;
     const sc = mesh.scene, at = (x, y, z) => (x < 0 || y < 0 || z < 0 || x >= sc.sx || y >= sc.sy || z >= sc.sz ? 'air' : sc.p[sc.ids[(y * sc.sz + z) * sc.sx + x]]), open = (s) => /^(air|water|short_grass|fern|bush|seagrass|dandelion|poppy|azure|pink_petals|leaf_litter|snow\[)/.test(s);
-    // stand on some edge of the piece, where one can see furthest across it
+    // stand on some edge of the piece, where one can see furthest across it and still has ground below
     let best = null; const N = sc.sx, half = N / 2; for (let side = 0; side < 4; side++) { const yaw = (side * Math.PI) / 2, sn = Math.round(Math.sin(yaw)), cs = Math.round(Math.cos(yaw)); for (let i = 4; i < N - 4; i += 2) {
       const ex = half + (i - half + 0.5) * cs + (half - 1.5) * sn, ez = half - (i - half + 0.5) * sn + (half - 1.5) * cs; let gy = sc.sy - 1; while (gy > 0 && (open(at(Math.floor(ex), gy, Math.floor(ez))) || /leaves/.test(at(Math.floor(ex), gy, Math.floor(ez))))) gy--; const ey = gy + 3.6; let score = 0;
-      for (const a of [-0.55, -0.3, 0, 0.3, 0.55]) for (const p of [-0.12, 0.02, 0.2]) { const dx = -Math.sin(yaw + a), dz = -Math.cos(yaw + a); let d = 0; while (d < 24 && open(at(Math.floor(ex + dx * d), Math.floor(ey - p * d), Math.floor(ez + dz * d)))) d += 0.7; score += Math.min(d, 14); }
+      for (const a of [-0.55, -0.3, 0, 0.3, 0.55]) for (const p of [-0.12, 0.02, 0.2, 0.35]) { const dx = -Math.sin(yaw + a), dz = -Math.cos(yaw + a); let d = 0; while (d < 24 && open(at(Math.floor(ex + dx * d), Math.floor(ey - p * d), Math.floor(ez + dz * d)))) d += 0.7; score += p > 0.1 && d >= 24 ? -12 : Math.min(d, 14); }
       if (!best || score > best.score) best = { score, eye: [ex, ey, ez], yaw }; } }
-    const sky = sc.sky ?? 0x7ba4ff, c = [16, 8, 0].map((s) => ((sky >> s) & 255) / 255); this.viewer.fixed = { eye: best.eye, yaw: best.yaw, pitch: 0.1, fov: 1.15, fog: [...c, 0.85], far: 42 };
+    const sky = sc.sky ?? sc.fog ?? 0x7ba4ff, c = [16, 8, 0].map((s) => ((sky >> s) & 255) / 255); this.viewer.fixed = { eye: best.eye, yaw: best.yaw, pitch: 0.1, fov: 1.15, fog: [...c, 0.85], far: 42 };
     this.back.style.background = `linear-gradient(#${sky.toString(16).padStart(6, '0')} 20%, #${(sc.fog ?? sky).toString(16).padStart(6, '0')} 62%)`; await this.viewer.show(mesh);
   }
 
