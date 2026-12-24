@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src https://resources.download.minecraft.net; object-src 'none'; base-uri 'self'">
   <title>Blueprint: command blocks for every Minecraft version</title>
-  <meta name="description" content="Write command block builds as text or as a graph, see them in 3D, and export one-commands, data packs and schematics for Minecraft Java Edition 1.4.2 to 26.4.1.">
+  <meta name="description" content="Write command block builds as text or as a graph, see them in 3D, and export one-commands, data packs and schematics. With lessons and tools for Minecraft Java Edition 1.4.2 to 26.4.1.">
   <meta name="theme-color" content="#123a66">
   <link rel="icon" href="assets/command_block.png" type="image/png">
   <link rel="preload" href="assets/fonts/departure-mono.woff2" as="font" type="font/woff2" crossorigin>
@@ -21,6 +21,8 @@
       <button role="tab" data-view-tab="graph" aria-selected="false">Graph</button>
       <button role="tab" data-view-tab="screen" aria-selected="false">Screen</button>
       <button role="tab" data-view-tab="codex" aria-selected="false">Codex</button>
+      <button role="tab" data-view-tab="learn" aria-selected="false">Learn</button>
+      <button role="tab" data-view-tab="tools" aria-selected="false">Tools</button>
     </div>
     <nav class="actions" aria-label="Project">
       <button id="new">New</button>
@@ -43,6 +45,8 @@
       <div data-view-panel="graph" class="panel" hidden><div id="graph" class="graph"></div></div>
       <div data-view-panel="screen" class="panel" hidden><div id="screen" class="screen"></div></div>
       <div data-view-panel="codex" class="panel" hidden><div id="codex" class="codex"></div></div>
+      <div data-view-panel="learn" class="panel" hidden><div id="learn" class="learn"></div></div>
+      <div data-view-panel="tools" class="panel" hidden><div id="tools" class="tools"></div></div>
       <div id="problems" class="problems" hidden></div>
     </section>
     <section id="drawing" class="drawing" aria-label="Drawing"></section>
