@@ -244,7 +244,7 @@ body[data-view='codex'] .drawing, body[data-view='codex'] .output, body[data-vie
 .what { font-size: 15.5px; line-height: 1.5; max-width: 62ch; }
 .aka { font-size: 13.5px; color: var(--soft); } .aka .link { font-family: var(--code); font-size: 13px; }
 .dial { width: 100%; display: flex; flex-direction: column; gap: 10px; align-items: flex-start; } .dial .tool { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; width: 100%; } .dial .val { padding: 4px 12px; } .dial input[type='range'] { flex: 1 1 160px; min-width: 0; accent-color: var(--main); } .dial output { font: 400 17px/1 var(--code); min-width: 4ch; text-align: right; } .dial .hint { margin: 0; }
-.codex.large .cgrid { grid-template-columns: 186px 0 minmax(0, 1fr); } .codex.large .entries { display: none; } .codex.large .stage canvas { height: calc(100vh - 330px); min-height: 300px; }
+.codex.large .cgrid { grid-template-columns: 186px minmax(0, 1fr); } .codex.large .entries { display: none; } .codex.large .stage canvas { height: calc(100vh - 330px); min-height: 300px; }
 
 
 /* --- the screen editor --- */

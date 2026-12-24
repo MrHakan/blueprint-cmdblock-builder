@@ -42,6 +42,11 @@ test('playsound is written and converted for each version', async () => {
   const text = names(V('1.8.9')).map((x) => `playsound ${x} @a`).join('\n'), r = await convertScript(text, game, V('1.8.9'), V('1.16.5')); assert.deepEqual(r.left, []); assert.deepEqual(r.text.split('\n').filter((l) => game.commands.check(l, V('1.16.5')).problems.length), []);
 });
 
+test('red dust keeps its colour when it is converted', async () => {
+  assert.equal(await convert('particle reddust ~ ~1 ~ 0.3 0.3 0.3 0 10', '1.8.9', '1.13.2'), 'particle dust 1 0 0 1 ~ ~1 ~ 0.3 0.3 0.3 0 10'); assert.equal(await convert('particle reddust ~ ~1 ~ 0.2 0.5 1 1 0', '1.12.2', '1.13.2'), 'particle dust 0.2 0.5 1 1 ~ ~1 ~ 0 0 0 0 1');
+  for (const c of ['particle reddust ~ ~1 ~ 0.3 0.3 0.3 0 10', 'particle reddust ~ ~1 ~ 0 1 0 1 0', 'execute @a ~ ~ ~ particle reddust ~ ~1 ~ 0.3 0.3 0.3 0 10']) for (const to of ['1.13.2', '1.20.4', '1.20.5', '26.4.1']) assert.deepEqual(game.commands.check(await convert(c, '1.12.2', to), V(to)).problems, [], `${c} in ${to}`);
+});
+
 test('scenes play sounds that exist, and not too many at once', () => {
   const real = new Set(names(latest)), bad = new Set(); for (const id of Object.keys(PARTICLE_NOISE)) assert.ok(PARTICLES[id], id);
   for (const kind of ['particle_type', 'game_rule', 'attribute']) for (const id of game.reg.list(kind, latest.index)) {

@@ -320,7 +320,12 @@ export class Converter {
       case 'xp': { const L = /l$/i.test(t[1]); return done(['experience', 'add', S(t[2] || '@s'), t[1].replace(/l$/i, ''), L ? 'levels' : 'points'], '/xp became /experience add in 1.13'); }
       case 'toggledownfall': this.note('/toggledownfall is gone since 1.13. This turns the weather to clear'); return ['weather', 'clear'];
       case 'summon': return done(['summon', ENTITIES_13[bare(t[1])] || t[1], ...t.slice(2, 5), ...(t[5] ? [this.entityNbt(t.slice(5).join(' '))] : [])]);
-      case 'particle': return done(['particle', PARTICLES_13[t[1]] || t[1], ...t.slice(2, 9), ...(t[9] ? [t[9]] : t.length === 9 ? ['0'] : []), ...(t[10] ? [t[10]] : []), ...(t[11] ? [S(t[11])] : [])]);
+      case 'particle': if (t[1] === 'reddust') {
+        // with count 0 the spread was the colour, and red 0 meant 1
+        const [dx, dy, dz, speed = '0', count] = t.slice(5, 10).map(Number), own = count === 0 && speed > 0, c = own ? [dx * speed || 1, dy * speed, dz * speed].map((x) => String(Math.round(Math.max(0, Math.min(1, x)) * 1000) / 1000)) : ['1', '0', '0'];
+        return done(['particle', 'dust', ...c, '1', ...t.slice(2, 5), ...(own ? ['0', '0', '0', '0', '1'] : [...t.slice(5, 9), t[9] || '1']), ...(t[10] ? [t[10]] : []), ...(t[11] ? [S(t[11])] : [])], 'reddust is called dust since 1.13, and its colour is written out');
+      }
+      return done(['particle', PARTICLES_13[t[1]] || t[1], ...t.slice(2, 9), ...(t[9] ? [t[9]] : t.length === 9 ? ['0'] : []), ...(t[10] ? [t[10]] : []), ...(t[11] ? [S(t[11])] : [])]);
       case 'playsound': case 'stopsound': return done(this.sound(t).map((x, i) => (i === 1 && c === 'playsound' ? x : S(x))));
       case 'time': return done(t);
       case 'title': return done([c, S(t[1]), t[2], ...(t[3] ? [t.slice(3).join(' ')] : [])]);
