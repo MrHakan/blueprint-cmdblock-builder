@@ -161,7 +161,7 @@ function show(name) {
   for (const b of document.querySelectorAll('[data-view-tab]')) b.setAttribute('aria-selected', String(b.dataset.viewTab === name));
   for (const p of document.querySelectorAll('[data-view-panel]')) p.hidden = p.dataset.viewPanel !== name;
   suggest.hide();
-  if (name === 'codex') codex.open();
+  if (name === 'codex') codex.open(); else codex.close();
   if (name === 'screen') screen.open(); else screen.close();
   if (name === 'script') { editor.fit(); status(); }
   if (name === 'graph') {

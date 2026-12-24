@@ -4,6 +4,8 @@ import { loadFile, Components } from '../core/data.js';
 import { modernName, dataValues } from '../core/looks.js';
 import { readState } from '../core/model.js';
 import { Film, limits } from './stage.js';
+import { scenes, hush, play, voice, can } from './sound.js';
+import { loadSounds, soundNow, soundCommand } from '../core/sounds.js';
 import { lookUp, nameNow } from '../core/book/index.js';
 import { Viewer, stock, blockMesh, itemMesh, entityMesh, pictureMesh, sceneMesh, hasBaby, UNSEEN, STAND_IN } from './viewer.js';
 
@@ -24,11 +26,12 @@ export class Codex {
     this.onlyText = h('span', {});
     root.append(h('div', { class: 'cbar' }, this.input, h('label', { class: 'check' }, this.filter, this.onlyText)), h('div', { class: 'cgrid' }, this.kinds, this.list, this.detail));
     this.canvas = h('canvas', { tabindex: '0', role: 'img', 'aria-label': '3D preview. Drag or use the arrow keys to turn it.' });
-    this.words = h('canvas', { class: 'words', 'aria-hidden': 'true' }); this.play = h('button', { class: 'play', hidden: true, onclick: () => { const f = this.viewer?.film; if (!f) return; f.playing = !f.playing; this.showPlay(); } });
+    this.words = h('canvas', { class: 'words', 'aria-hidden': 'true' }); this.play = h('button', { class: 'play', hidden: true, onclick: () => { const f = this.viewer?.film; if (!f) return; f.playing = !f.playing; this.showPlay(); if (!f.playing) hush(); } });
+    this.ear = h('button', { class: 'ear', hidden: true, onclick: () => { scenes.on = !scenes.on; this.listen(); } }); this.ear.innerHTML = '<svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path fill="currentColor" d="M1 6v4h3l4 3V3L4 6z"/><path class="waves" fill="none" stroke="currentColor" stroke-width="1.5" d="M10.2 5.6q1.6 2.4 0 4.8M12.4 3.8q3 4.2 0 8.4"/><path class="mute" fill="none" stroke="currentColor" stroke-width="1.5" d="m10.5 6 4 4m0-4-4 4"/></svg>';
     this.slice = h('input', { type: 'range', min: '1', 'aria-label': 'Show only the layers up to here', oninput: debounce(() => this.cutScene(), 40) });
     this.baby = h('input', { type: 'checkbox', onchange: () => this.preview() });
     this.hint = h('p', { class: 'shint' }); this.sliceRow = h('label', { class: 'cut', hidden: true }, h('span', {}, 'Cut off above'), this.slice); this.babyRow = h('label', { class: 'check', hidden: true }, this.baby, 'Baby');
-    this.stage = h('figure', { class: 'stage' }, this.canvas, this.words, h('span', { class: 'busy', hidden: true }), h('button', { class: 'grow', title: 'Bigger or smaller', 'aria-label': 'Bigger or smaller preview', onclick: () => root.classList.toggle('large') }, '⤢'), this.play, h('figcaption', {}, this.sliceRow, this.babyRow, this.hint));
+    this.stage = h('figure', { class: 'stage' }, this.canvas, this.words, h('span', { class: 'busy', hidden: true }), h('button', { class: 'grow', title: 'Bigger or smaller', 'aria-label': 'Bigger or smaller preview', onclick: () => root.classList.toggle('large') }, '⤢'), this.play, this.ear, h('figcaption', {}, this.sliceRow, this.babyRow, this.hint));
     // commands behave like one more registry
     const T = game.commands.raw.trees, pool = game.commands.raw.pool, m = new Map();
     T.forEach((t, i) => { for (const c of Object.keys(pool[t].c)) { if (!m.has(c)) m.set(c, []); const r = m.get(c), l = r.at(-1); if (l && l[1] === i - 1) l[1] = i; else r.push([i, i]); } });
@@ -37,19 +40,24 @@ export class Codex {
   all(kind) { return kind === 'command' ? this.commands : this.game.reg.every(kind); }
   find(kind) {
     const i = this.v.index, q = this.query;
-    const hit = this.all(kind).filter(([id, r]) => (!q || id.toLowerCase().includes(q)) && (!this.only || r.some(([a, b]) => a <= i && i <= b)));
+    const hit = this.all(kind).filter(([id, r]) => (!q || id.toLowerCase().includes(q) || (kind === 'sound_event' && this.says(id, i).includes(q))) && (!this.only || r.some(([a, b]) => a <= i && i <= b)));
     return hit.sort((a, b) => (q ? (a[0].startsWith(q) ? 0 : 1) - (b[0].startsWith(q) ? 0 : 1) : 0) || (a[0] < b[0] ? -1 : 1));
   }
+  /** Sounds are also found by what their subtitle says, such as "zombie groans". */
+  says(id, i) { return this.sounds?.get(id, i)?.say.toLowerCase().replace(/ /g, '_') || ''; }
   setVersion(v) { this.v = v; this.onlyText.textContent = `Only what ${v.id} has`; if (this.shown) this.render(); }
-  open() { this.shown = true; this.render(); }
+  open() { this.shown = true; this.render(); if (this.viewer?.film) this.listen(); }
+  /** The codex is no longer on the page: nothing should go on sounding. */
+  close() { this.shown = false; hush(); const f = this.viewer?.film; if (f) f.sound = null; }
 
   render() {
+    if (this.kind === 'sound_event' && !this.sounds) loadSounds().then((S) => { if (!this.sounds) { this.sounds = S; if (this.query) this.render(); } }).catch(() => {});
     const counts = new Map(KINDS.map(([k]) => [k, this.find(k)]));
     if (this.query && !counts.get(this.kind).length) { const other = KINDS.find(([k]) => counts.get(k).length); if (other) this.kind = other[0]; }
     [...this.kinds.children].forEach((b) => { const n = counts.get(b.dataset.k).length; b.setAttribute('aria-pressed', String(b.dataset.k === this.kind)); b.lastChild.textContent = n.toLocaleString('en'); b.classList.toggle('none', !n); });
     const hits = counts.get(this.kind), n = this.game.timeline.list.length;
     clear(this.list,
-      hits.length ? hits.slice(0, this.limit).map(([id, r]) => h('button', { class: 'row1', 'aria-pressed': String(this.sel?.id === id && this.sel.kind === this.kind), onclick: () => { this.sel = { kind: this.kind, id, r }; this.state = {}; this.data = null; this.value = undefined; this.baby.checked = false; this.render(); } }, icon(this.kind, id), h('span', { class: 'id' }, id), h('span', { class: 'life', title: this.life(r) }, r.map(([a, b]) => h('i', { style: { left: `${(a / n) * 100}%`, width: `${((b - a + 1) / n) * 100}%` } })), h('u', { style: { left: `${((this.v.index + 0.5) / n) * 100}%` } })))) : h('p', { class: 'hint' }, this.only ? `Nothing in ${this.v.id} matches. Clear "Only what ${this.v.id} has" to search every version.` : 'Nothing matches in any version.'),
+      hits.length ? hits.slice(0, this.limit).map(([id, r]) => h('button', { class: 'row1', 'aria-pressed': String(this.sel?.id === id && this.sel.kind === this.kind), onclick: () => { hush(); this.sel = { kind: this.kind, id, r }; this.state = {}; this.data = null; this.value = undefined; this.tone = null; this.baby.checked = false; this.render(); if (this.kind === 'sound_event') this.hear(); } }, icon(this.kind, id), h('span', { class: 'id' }, id), h('span', { class: 'life', title: this.life(r) }, r.map(([a, b]) => h('i', { style: { left: `${(a / n) * 100}%`, width: `${((b - a + 1) / n) * 100}%` } })), h('u', { style: { left: `${((this.v.index + 0.5) / n) * 100}%` } })))) : h('p', { class: 'hint' }, this.only ? `Nothing in ${this.v.id} matches. Clear "Only what ${this.v.id} has" to search every version.` : 'Nothing matches in any version.'),
       hits.length > this.limit && h('button', { class: 'more', onclick: () => { this.limit += 300; this.render(); } }, `Show more (${(hits.length - this.limit).toLocaleString('en')} left)`));
     this.show();
   }
@@ -62,8 +70,11 @@ export class Codex {
     const base = [h('h3', {}, icon(s.kind, s.id), s.kind === 'command' ? `/${s.id}` : s.id), h('p', {}, this.life(s.r), has ? '' : h('span', { class: 'no' }, `. Not in ${v.id}. `), !has && h('button', { class: 'link', onclick: () => this.onVersion(this.closest(s.r)) }, `Go to ${game.timeline.list[this.closest(s.r)].id}`))];
     const extra = [], book = lookUp(s.kind, s.id, v), about = book && h('p', { class: 'what' }, book.text); if (book?.control && this.value === undefined) this.value = book.control.value;
     if (book?.control) extra.push(this.dial(book, has));
-    const other = book?.name ? this.all(s.kind).filter(([x]) => x !== s.id && nameNow(s.kind, x) === book.name) : [];
+    const today = (x) => (s.kind === 'sound_event' ? soundNow(x, this.tables) : nameNow(s.kind, x)), name = s.kind === 'sound_event' ? today(s.id) : book?.name;
+    const other = name ? this.all(s.kind).filter(([x]) => x !== s.id && today(x) === name) : [];
     if (other.length) base.push(h('p', { class: 'aka' }, 'Other names: ', other.map(([x, r], i) => [i ? ', ' : '', h('button', { class: 'link', title: this.life(r), onclick: () => { this.sel = { kind: s.kind, id: x, r }; this.value = undefined; this.render(); } }, x), ` (${this.life(r).toLowerCase()})`])));
+    if (s.kind === 'sound_event') extra.push(this.tune(s, has));
+    if (book?.sound) extra.push(h('p', { class: 'aka' }, 'The particle itself is silent. In the game this sound goes with it: ', h('button', { class: 'link', onclick: () => { const r = this.all('sound_event').find(([x]) => x === book.sound)[1]; if (!r.some(([a, b]) => a <= v.index && v.index <= b)) this.only = this.filter.checked = false; hush(); this.query = this.input.value = ''; this.kind = 'sound_event'; this.tone = null; this.sel = { kind: 'sound_event', id: book.sound, r }; this.render(); this.hear(); } }, book.sound)));
     if (has && s.kind === 'command') {
       const u = game.commands.usage(s.id, v);
       extra.push(h('h4', {}, `How to write it in ${v.id}`), h('ul', { class: 'usage' }, u.map((l) => h('li', {}, h('code', {}, `/${l}`)))), h('button', { onclick: () => this.onUse(`${s.id} `) }, 'Add to the script'));
@@ -72,7 +83,7 @@ export class Codex {
     if (st && v.brigadier) extra.push(h('h4', {}, 'Block states'), h('dl', { class: 'kv' }, Object.entries(st).map(([k, vals]) => [h('dt', {}, k), h('dd', {}, vals.map((x, i) => h('button', { class: `val${i ? '' : ' def'}`, title: i ? '' : 'Default', 'aria-pressed': String((this.state[k] ?? vals[0]) === x), onclick: () => { this.state = { ...this.state, [k]: x }; if (!i) delete this.state[k]; this.show(); } }, x)))])));
     if (old.length > 1) extra.push(h('h4', {}, 'Data values'), h('div', { class: 'vals' }, old.map(([m, name]) => h('button', { class: 'val', title: `Called ${name} since 1.13`, 'aria-pressed': String((this.data ?? old[0][0]) === m), onclick: () => { this.data = m; this.show(); } }, `${m} `, h('span', {}, name.replace(/\[.*/, '').replace(/_/g, ' '))))));
     const chosen = st && v.brigadier ? Object.entries(this.state).map((e) => e.join('=')).join(',') : '';
-    const use = { item: `give @p ${s.id}${this.data ? ` 1 ${this.data}` : ''}`, 'worldgen/biome': v.since('1.19') ? `locate biome ${s.id}` : v.since('1.16') && `locatebiome ${s.id}`, 'worldgen/structure': v.since('1.19') ? `place structure ${s.id}` : v.since('1.11') && `locate ${s.id}`, block: v.setblock && `setblock ~ ~1 ~ ${s.id}${chosen ? `[${chosen}]` : this.data ? ` ${this.data}` : ''}`, entity_type: v.setblock && `summon ${s.id} ~ ~1 ~`, mob_effect: v.brigadier ? `effect give @p ${s.id} 30` : `effect @p ${s.id} 30`, particle_type: book?.command, sound_event: v.since('1.9') && `playsound ${s.id} master @a` }[s.kind];
+    const use = { item: `give @p ${s.id}${this.data ? ` 1 ${this.data}` : ''}`, 'worldgen/biome': v.since('1.19') ? `locate biome ${s.id}` : v.since('1.16') && `locatebiome ${s.id}`, 'worldgen/structure': v.since('1.19') ? `place structure ${s.id}` : v.since('1.11') && `locate ${s.id}`, block: v.setblock && `setblock ~ ~1 ~ ${s.id}${chosen ? `[${chosen}]` : this.data ? ` ${this.data}` : ''}`, entity_type: v.setblock && `summon ${s.id} ~ ~1 ~`, mob_effect: v.brigadier ? `effect give @p ${s.id} 30` : `effect @p ${s.id} 30`, particle_type: book?.command, }[s.kind];
     if (has && use) extra.push(h('button', { onclick: () => this.onUse(use) }, 'Add to the script'), h('code', { class: 'line' }, use));
     const seen = SEEN.has(s.kind) && !(s.kind === 'worldgen/biome' && s.id === 'the_void');
     clear(this.detail, base, about, seen && (!book || book.scene) && this.stage, extra); if (book?.scene) this.act(book); else if (seen && !book) this.preview();
@@ -89,14 +100,44 @@ export class Codex {
   /** What can be chosen for a rule or an attribute: the scene and the command follow it. */
   dial(book, has) {
     const s = this.sel, c = book.control, line = h('code', { class: 'line' }), text = () => book.command(this.value), give = h('button', { onclick: () => this.onUse(text()) }, 'Add to the script'), chips = [];
-    const pick = (x) => { this.value = x; if (this.viewer?.film && this.shownKey === `${s.kind} ${s.id}`) { this.viewer.film.set(x); } mark(); }, mark = () => { line.textContent = text() || ''; chips.forEach(([b, x]) => b.setAttribute('aria-pressed', String(x === this.value))); if (out) out.textContent = big(this.value); };
+    const pick = (x) => { this.value = x; hush(); if (this.viewer?.film && this.shownKey === `${s.kind} ${s.id}`) { this.viewer.film.set(x); } mark(); }, mark = () => { line.textContent = text() || ''; chips.forEach(([b, x]) => b.setAttribute('aria-pressed', String(x === this.value))); if (out) out.textContent = big(this.value); };
     const chip = (x, name) => { const b = h('button', { class: `val${x === c.value ? ' def' : ''}`, title: x === c.value ? 'Usual' : '', onclick: () => pick(x) }, name); chips.push([b, x]); return b; }; let out = null, tool;
     if (c.type === 'switch') tool = [chip(true, 'true'), chip(false, 'false')]; else if (c.type === 'steps') tool = c.list.map((x) => chip(x, big(x)));
     else if (c.type === 'text') tool = [h('input', { type: 'text', value: this.value, 'aria-label': 'Value', oninput: (e) => pick(e.target.value) })]; else { out = h('output', {}); const slide = h('input', { type: 'range', min: String(c.min), max: String(c.max), step: String(c.step), 'aria-label': `Value of ${s.id}`, oninput: () => pick(Number(slide.value)) }); slide.value = String(this.value); tool = [slide, out, chip(c.value, `Usual: ${big(c.value)}`)]; }
     const span = h('p', { class: 'hint' }); limits().then((m) => { const l = (s.kind === 'game_rule' ? m.rules : m.attributes)[book.name]; if (!l) return; const lo = l[1], hi = l[2]; if (s.kind === 'attribute') span.textContent = `${l[3] === null ? `Usual: ${big(l[0])}, but every mob has its own.` : `Usual for players: ${big(l[3])}.`} Allowed: ${big(lo)} to ${big(hi)}.`; else if (l.length > 1) span.textContent = `Usual: ${big(l[0])}. Allowed: ${hi >= 2147483647 ? `${big(lo)} or more` : `${big(lo)} to ${big(hi)}`}.`; }).catch(() => {});
     mark(); return h('div', { class: 'dial' }, h('div', { class: `tool ${c.type}`, role: 'group', 'aria-label': 'Try a value' }, tool), has && text() ? [give, line] : [], span);
   }
-  showPlay() { const f = this.viewer?.film; this.play.hidden = !f; if (!f) return; this.play.textContent = f.playing ? '❚❚' : '▶'; this.play.setAttribute('aria-label', f.playing ? 'Pause the preview' : 'Play the preview'); }
+  /** The version whose sounds are played: this one, or the closest that has the sound. */
+  heardIn(s) { return s.r.some(([a, b]) => a <= this.v.index && this.v.index <= b) ? this.v.index : this.closest(s.r); }
+  /** Plays the picked sound, or one take of it. */
+  async hear(take) {
+    const s = this.sel, tone = (this.tone ??= { volume: 1, pitch: 1 }); hush();
+    try {
+      this.sounds ??= await loadSounds(); if (this.sel !== s) return; const t = take || this.sounds.pick(s.id, this.heardIn(s)); if (!t?.url) return; const a = await play(t, tone); if (!a || this.sel !== s) return;
+      const show = (on) => { const box = this.detail.querySelector('.heard'); if (!box) return; box.classList.toggle('on', on); for (const b of box.querySelectorAll('[data-take]')) b.setAttribute('aria-pressed', String(on && b.dataset.take === t.name)); const main = box.querySelector('.go'); if (main) main.textContent = on ? '■ Stop' : '▶ Play'; };
+      show(true); const bar = () => { const x = this.detail.querySelector('.heard i'); if (x) x.style.width = `${a.duration ? (a.currentTime / a.duration) * 100 : 0}%`; if (!a.paused && !a.ended) requestAnimationFrame(bar); else if (x) x.style.width = '0'; }; bar(); this.running = a; a.addEventListener('ended', () => { if (this.running === a) { this.running = null; show(false); } });
+    } catch (e) { const p = this.detail.querySelector('.heard .why'); if (p) { p.hidden = false; p.textContent = can() ? 'The sound could not be loaded from Mojang\'s server. Check the connection and try again.' : 'This browser cannot play the game\'s sound files (Ogg Vorbis).'; } }
+  }
+  /** Everything about one sound: its subtitle, its takes, how loud and how high. */
+  tune(s, has) {
+    const v = this.v, box = h('div', { class: 'heard' }), tone = (this.tone ??= { volume: 1, pitch: 1 }), line = h('code', { class: 'line' }), text = () => soundCommand(s.id, v, tone);
+    const far = h('span', {}), slide = (key, name, min, max, step) => { const out = h('output', {}), i = h('input', { type: 'range', min, max, step, 'aria-label': name, oninput: () => { tone[key] = Number(i.value); mark(); }, onchange: () => this.hear() }); i.value = String(tone[key]); return [h('label', {}, h('span', {}, name), i, out), () => { out.textContent = String(tone[key]); }]; }, [vol, m1] = slide('volume', 'Volume', '0.1', '4', '0.1'), [pit, m2] = slide('pitch', 'Pitch', '0.5', '2', '0.05');
+    const mark = () => { m1(); m2(); line.textContent = text(); far.textContent = tone.volume > 1 ? `Not louder above 1, but heard ${Math.round(16 * tone.volume)} blocks away instead of 16.` : ''; }; mark();
+    loadSounds().then((S) => {
+      this.sounds = S; if (this.sel !== s || !box.isConnected) return; const i = this.heardIn(s), e = S.get(s.id, i), plays = e?.plays || [];
+      if (!plays.length) { box.replaceChildren(h('p', { class: 'hint' }, 'The game has this sound, but plays nothing for it.')); return; }
+      const takes = plays.length > 1 ? h('div', { class: 'vals', role: 'group', 'aria-label': 'Takes' }, plays.map((p, k) => { const last = p.name.split('/').at(-1), more = [p.name, p.volume !== 1 && `volume ${p.volume}`, p.pitch !== 1 && `pitch ${p.pitch}`, p.weight !== 1 && `${p.weight} times as likely`].filter(Boolean).join(', '); return h('button', { class: 'val', 'data-take': p.name, title: more, 'aria-label': `Play take ${k + 1}: ${more}`, 'aria-pressed': 'false', onclick: () => this.hear(p.event ? S.pick(p.event, i) : p) }, last); })) : null;
+      box.replaceChildren(...[h('p', { class: 'what' }, e.say ? `“${e.say}”` : 'It has no subtitle.'), h('div', { class: 'row' }, h('button', { class: 'go', onclick: () => (this.running ? hush() : this.hear()) }, this.running ? '■ Stop' : '▶ Play'), h('span', { class: 'hint' }, plays.length > 1 ? `${plays.length} takes. The game picks one each time.` : plays[0].stream ? 'One long recording.' : 'One take.')), h('b', { class: 'bar' }, h('i', {})), takes, vol, pit, h('p', { class: 'hint' }, far, i !== v.index ? ` Played as in ${this.game.timeline.get(i).id}.` : ''), h('p', { class: 'hint why', role: 'status', hidden: true })].filter(Boolean));
+    }).catch(() => { box.replaceChildren(h('p', { class: 'hint' }, 'The list of sounds could not be loaded. Check the connection and pick it again.')); });
+    box.append(h('p', { class: 'hint' }, 'Loading its takes…')); const give = v.since('1.6.1') && has;
+    return [box, give && h('button', { onclick: () => this.onUse(text()) }, 'Add to the script'), give && line, h('p', { class: 'hint' }, 'Sounds are played from Mojang\'s own server.')];
+  }
+  /** Turns the sound of the running scene on or off, as the reader left it. */
+  listen() {
+    const f = this.viewer?.film; this.ear.hidden = !f || !f.audible; const on = scenes.on; this.ear.classList.toggle('off', !on); this.ear.setAttribute('aria-pressed', String(on)); this.ear.setAttribute('aria-label', on ? 'Turn the sound off' : 'Turn the sound on'); this.ear.title = on ? 'Turn the sound off' : 'Turn the sound on'; if (!f) return; f.sound = null;
+    if (on) voice(this.game.timeline.latest.index).then((say) => { if (this.viewer?.film === f && scenes.on && this.shown) f.sound = say; }).catch(() => {});
+  }
+  showPlay() { this.listen(); const f = this.viewer?.film; this.play.hidden = !f; if (!f) return; this.play.textContent = f.playing ? '❚❚' : '▶'; this.play.setAttribute('aria-label', f.playing ? 'Pause the preview' : 'Play the preview'); }
   /** Plays the scene of a particle, a rule or an attribute. */
   async act(book) {
     const s = this.sel, key = `${s.kind} ${s.id}`, busy = this.stage.querySelector('.busy'), say = (t) => { busy.textContent = t; busy.hidden = !t; }; if (this.shownKey === key && this.viewer?.film) return; const mine = (this.turn = (this.turn || 0) + 1), late = () => mine !== this.turn;
