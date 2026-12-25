@@ -14,6 +14,7 @@ Write them as text or as a graph, watch them take shape in 3D, and take them int
 - **Real checking.** Commands are checked against the command tree of the version you picked, and ids against its registries. You are told *when* something changed: "mace was added in 1.21".
 - **Rewriting.** Paste a 1.8 script into 26.4.1 and press *Rewrite*. `/execute`, selectors, data values, enchantment numbers, item NBT, JSON text, game rules and more are brought up to date, and you see every change with its reason.
 - **Graph.** The same build as connected cards. A card says what should happen and is written in each version's own syntax, so one graph works for 1.8 and for today.
+- **Play.** Runs your build right on the page and shows what a player would see and hear: blocks, mobs, displays in the middle of a move, particles, chat, titles and bars. Walk around, press the buttons, switch between two players. Change the version and the game goes on where it was, now run by the commands of that version. Cards light up on the graph while they run.
 - **Screen.** Type and colour titles, action bars, boss bars, scoreboards, chat messages, signs, items and books right on a picture of the game. One click puts them into the script or the graph, and they open again from there. The preview shows what the chosen version can really do.
 - **Codex.** Look up any item, block, entity, effect, game rule, sound or command: which versions have it, its block states or default components, and how to write it. Blocks, items, mobs, biomes and structures turn in 3D, and clicking a block state changes both the model and the command. Every particle, game rule and attribute is explained and has a small animated scene. Change the value and watch what it does; the command changes with it. Every sound since 1.6.1 can be played, as it sounded in the version you picked. Search for a name or for what the subtitle says, such as *zombie groans*. The scenes have sound too, once you turn it on.
 - **Learn.** 30 lessons, from the three command blocks to raycasts, macros and the order of a tick. Examples come in the words of the version you picked and open in the editor with one click.
@@ -49,6 +50,7 @@ A heading starts a section. Everything below it belongs to that section.
 | `# Setup` | once, as soon as it is placed |
 | `# Controller` or `# Command block` | every tick |
 | `# Manual` | when you power it |
+| `# Event name` | when another section calls it (1.9 and up) |
 
 You can write a name after the heading. Other lines that start with `#` are notes. Each blank line before a heading leaves one more block of space.
 
@@ -58,6 +60,8 @@ Modifiers go in front of a command:
 - `[button]`, `[lever]`, `[birch_button]`… put one on top of the block.
 - `[sign] one | two` on the line above hangs a sign on the front. `[birch_sign]` and the other woods work too.
 - `[red_wool]` on the first command makes a pad where a redstone block sets the chain off.
+
+An event is a repeating block that waits, with a chain behind it. `{name}` in a command stands for the position of its first block, wherever the build is placed. So `data merge block {name} {auto:1b}` starts it, and `{auto:0b}` as its last command makes it run only once. On the graph an event is a card, and the lines between events follow these commands.
 
 `@s` at the start of a command becomes `@p`, because a command block is nobody. Inside `/execute` it is left alone.
 
@@ -74,6 +78,14 @@ These rules hold whatever the commands on the cards do to the world:
 A card that never runs, or that the chosen version cannot do properly, says so on the card. If works from 1.9, inside Execute as from 1.13. Execute as works from 1.8.
 
 To keep these promises the script uses scoreboard objectives called `bp_if1`, `bp_ok1` and so on, and tags called `bp_as1` and `bp_at1`. The objectives are created for you, and the tags are removed again.
+
+## How the game preview works
+
+`core/sim` is a small world that runs command blocks tick by tick: which block runs when, selectors, scores, storage, entity data, displays, effects. It needs no page, so the tests play whole games in it. `ui/show.js` draws that world with WebGL and `ui/play.js` lets you walk in it.
+
+It is not Minecraft. There is flat ground, two players and what your build makes. Mobs do not think, and there is no redstone beyond buttons, levers and redstone blocks. A command it cannot do is named below the picture instead of being skipped quietly. `playtest.mjs` plays 1,700 ticks of the Buckshot Roulette example in the real game and in the preview and compares the scores of every tick and the place of every block display.
+
+When nobody looks at the preview it stops, and after 20 seconds it gives its graphics memory back. The game itself is kept, so it goes on when you return.
 
 ## Where the 3D previews come from
 
@@ -138,9 +150,12 @@ node tools/ingame/picktest.mjs 1.8.9         # does Execute as keep its targets?
 node tools/ingame/screentest.mjs 1.16.5      # does the game take what the Screen page writes?
 node tools/ingame/booktest.mjs 1.21.4        # does it take the commands for particles, rules and attributes?
 node tools/ingame/learntest.mjs 26.4.1       # does it read every lesson and tool, and do the lessons work?
+node tools/ingame/playtest.mjs 26.4.1        # does a whole match go the same way in the preview?
 ```
 
 `gametest`, `verdicts` and `learntest` use the test server that ships with 1.21.5 and newer. The others run an ordinary server, and work for older versions too. From 1.7.10 on you have to agree to the [Minecraft EULA](https://aka.ms/MinecraftEULA) by adding `--accept-eula`. Each version needs the Java it was made for on your `PATH`, or in `JAVA`.
+
+`playtest` works like `gametest` and needs no licence prompt either.
 
 ### Making the previews again
 
@@ -159,6 +174,10 @@ node tools/previews/scenes.mjs biomes <unpacked client jar>  # and again with: s
 
 ## Credits
 
-The script format and the original Command Block Assembler are by **GalSergey**: [Patreon](https://www.patreon.com/GalSergey), [data packs](https://modrinth.com/user/GalSergey). Version data comes from Mojang's own reports, collected by [misode/mcmeta](https://github.com/misode/mcmeta), and from [PrismarineJS/minecraft-data](https://github.com/PrismarineJS/minecraft-data) for the oldest releases. Many lessons follow answers from the wiki of [r/MinecraftCommands](https://minecraftcommands.github.io/wiki/), written anew here, and the order of a tick was worked out by [misode](https://gist.github.com/misode/77ee37217a69a3c74032679d8084d6c6). Fonts: Departure Mono, Barlow and Commit Mono, under the Open Font License.
+The script format and the original Command Block Assembler are by **GalSergey**: [Patreon](https://www.patreon.com/GalSergey), [data packs](https://modrinth.com/user/GalSergey). Version data comes from Mojang's own reports, collected by [misode/mcmeta](https://github.com/misode/mcmeta), and from [PrismarineJS/minecraft-data](https://github.com/PrismarineJS/minecraft-data) for the oldest releases. Many lessons follow answers from the wiki of [r/MinecraftCommands](https://minecraftcommands.github.io/wiki/), written anew here, and the order of a tick was worked out by [misode](https://gist.github.com/misode/77ee37217a69a3c74032679d8084d6c6).
+
+The Buckshot Roulette example is **buckshotmc** by [KenzoNight](https://github.com/KenzoNight), used with permission; `tools/buckshot.mjs` turns it into cards. Its table and shotgun are animated from [Buckshot Roulette Table](https://block-display.com/bd/31623) by **xXgidroXx**, under [BDL BY-NC](https://block-display.com/bdl-licenses), so that example may not be used commercially. Buckshot Roulette itself is a game by Mike Klubnika.
+
+Fonts: Departure Mono, Barlow and Commit Mono, under the Open Font License.
 
 Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.

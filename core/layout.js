@@ -1,7 +1,7 @@
 // Places a script in the world. Coordinates are relative to the command block the player pastes into:
 // x east, y up, z south. The build starts one block to the left of it, seen along the build direction.
 import { quote, stringify, parseValue, Reader } from './snbt.js';
-import { WOOL } from './script.js';
+import { WOOL, replaceRefs, stopsItself } from './script.js';
 
 const DIR = { north: [0, -1], south: [0, 1], west: [-1, 0], east: [1, 0] };
 const LEFT = { north: 'west', west: 'south', south: 'east', east: 'north' };
@@ -30,6 +30,9 @@ export function layout(doc, v, { facing = 'north', wrap = 0 } = {}) {
   if (v.method === 'relay' && doc.sections.some((s) => s.kind === 'controller' && s.items.length > 1)) out.notes.push('1.7 has no /fill, so a controller runs its commands one per tick, in turn.');
   if (v.method === 'manual' && out.blocks.length) out.notes.push('Before 1.7.2 nothing can place blocks by command. Power these blocks with redstone, left to right.');
 
+  const named = new Map(); for (const b of out.blocks) { const t = b.head && doc.sections[b.section].title; if (t && !named.has(t)) named.set(t, b); }
+  if (named.size) for (const b of out.blocks) if (b.command) b.command = replaceRefs(b.command, (name) => (named.has(name) ? rel(b, named.get(name)) : null));
+
   const xs = out.blocks.map((b) => b.x), ys = out.blocks.map((b) => b.y), zs = out.blocks.map((b) => b.z);
   const span = (a) => (a.length ? [Math.min(...a), Math.max(...a)] : [0, 0]);
   out.min = { x: span(xs)[0], y: span(ys)[0], z: span(zs)[0] };
@@ -57,17 +60,22 @@ export function foldRuns(items, wrap) {
 
 function chain({ out, s, index, v, at, lane, facing, back, wrap }) {
   const wool = s.items[0].wool ? 1 : 0;
-  const runs = foldRuns(s.items, wrap);
+  let items = s.items;
+  if (s.kind === 'event' && !stopsItself(s)) {          // one round per call: the first thing it does is switch itself off
+    const [first, ...rest] = items, off = { type: 'R', conditional: false, auto: false, command: `${v.brigadier ? 'data merge block' : 'blockdata'} ~ ~ ~ {auto:0b}`, line: s.line, helper: true };
+    items = [off, first.explicit ? first : { ...first, type: 'C', auto: true }, ...rest];
+  }
+  const runs = foldRuns(items, wrap);
   const path = [];
   runs.forEach((n, r) => {
     const longest = r === 0 ? 0 : path.at(-1).i;
     for (let k = 0; k < n; k++) path.push({ lane: lane + r, i: r === 0 ? k + wool : r % 2 ? longest - k : longest + k, back: r % 2 === 1 });
   });
-  s.items.forEach((item, k) => {
+  items.forEach((item, k) => {
     const p = path[k], next = path[k + 1];
     const turn = next && next.lane !== p.lane;
     const pos = at(p.lane, p.i);
-    out.blocks.push({ ...pos, id: NAME[item.type], facing: turn ? LEFT[facing] : p.back ? back : facing, conditional: item.conditional, auto: item.auto, command: item.command, line: item.line, section: index, kind: s.kind });
+    out.blocks.push({ ...pos, id: NAME[item.type], facing: turn ? LEFT[facing] : p.back ? back : facing, conditional: item.conditional, auto: item.auto, command: item.command, line: item.line, section: index, kind: s.kind, ...(k ? {} : { head: true }), ...(item.helper ? { helper: true } : {}) });
     if (item.trigger) out.blocks.push({ ...pos, y: 1, id: item.trigger.id, trigger: true, facing: back, line: item.line, section: index });
   });
   woolPad({ out, s, index, v, at, lane });

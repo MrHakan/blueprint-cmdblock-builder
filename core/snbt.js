@@ -1,8 +1,10 @@
 // Reader for the text formats Minecraft commands are made of, and a parser for SNBT and JSON that
 // follows the rules of the chosen version.
 
-export class ParseError extends Error {
-  constructor(message, start, end = start, fix) { super(message); this.start = start; this.end = Math.max(end, start); this.fix = fix; }
+/** Not an Error on purpose: checking a script in 96 versions makes a great many of these, and each would record where it came from. */
+export class ParseError {
+  constructor(message, start, end = start, fix) { this.message = message; this.start = start; this.end = Math.max(end, start); this.fix = fix; }
+  toString() { return this.message; }
 }
 
 export class Reader {

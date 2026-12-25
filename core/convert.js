@@ -104,9 +104,24 @@ export class Converter {
     }
     if (c === 'particle' && this.crosses('1.20.5')) t = this.particle(t);
     if (c === 'summon' && t[4]) t[4] = this.nbt(t[4]);
+    if (c === 'data' && t[2] === 'entity') t = this.data(t);
     const text = c === 'tellraw' ? 2 : c === 'title' && /^(title|subtitle|actionbar)$/.test(t[2]) ? 3 : 0;
     if (text && t.length > text) return [...t.slice(0, text).map((x) => this.word(x)), this.text(t.slice(text).join(' '))];
     return t.map((x) => this.word(x));
+  }
+
+  /** /data names a place inside an entity, so the rules for its NBT apply to the path as well. */
+  data(t) {
+    const at = t[1] === 'merge' ? 0 : 4; t = [...t]; if (!at || !t[at]) return t;
+    if (this.crosses('26.3')) {
+      const now = t[at].replace(/\b(BlockState|block_state|carriedBlockState|inBlockState|DisplayState)\.(\w+)/, (m, a, b) => `${a}.${(this.up ? { Name: 'id', Properties: 'properties' } : { id: 'Name', properties: 'Properties' })[b] || b}`);
+      if (now !== t[at]) { t[at] = now; this.note(this.up ? 'Block states say id instead of Name since 26.3' : 'Block states say Name instead of id before 26.3'); }
+    }
+    if (this.crosses('1.21.5') && /^(CustomName|text)$/.test(t[at]) && t[5] === 'set' && t[6] === 'value') {
+      const n = read(t.slice(7).join(' '), this.from.snbt), now = n && (this.up ? n.k === 'string' && this.jsonToText(n.v) : str(this.textToJson(n)));
+      if (now) { t = [...t.slice(0, 7), stringify(now, 'snbt', this.to)]; this.note('Names inside NBT are written directly instead of as quoted JSON since 1.21.5'); }
+    }
+    return t;
   }
 
   /** Sounds got new names in 1.9 and 1.13, and a category in 1.9. */
@@ -200,6 +215,12 @@ export class Converter {
   particle(t) {
     if (this.up && (t[1] === 'dust' || t[1] === 'minecraft:dust') && t.length > 5) { this.note('Particle settings moved into {…} in 1.20.5'); const f = (x) => (/\./.test(x) ? x : `${x}.0`); return ['particle', `dust{color:[${t.slice(2, 5).map(f)}],scale:${f(t[5])}}`, ...t.slice(6)]; }
     if (this.up && /^(minecraft:)?(block|falling_dust|block_marker)$/.test(t[1])) { this.note('Particle settings moved into {…} in 1.20.5'); return ['particle', `${t[1]}{block_state:"${bare(t[2]).replace(/\[.*/, '')}"}`, ...t.slice(3)]; }
+    if (!this.up && this.crosses('1.20.5') && /\{/.test(t[1])) {
+      const at = t[1].indexOf('{'), name = t[1].slice(0, at), n = read(t[1].slice(at), this.from.snbt); if (!n) return t;
+      const c = field(n, 'color'), b = field(n, 'block_state'), id = b?.k === 'compound' ? (field(b, 'Name') || field(b, 'id'))?.v : b?.v;
+      this.note('Particle settings moved into {…} in 1.20.5');
+      return ['particle', name, ...(bare(name) === 'dust' && c?.items ? [...c.items.map((x) => String(x.v)), String(field(n, 'scale')?.v ?? 1)] : id ? [bare(String(id))] : []), ...t.slice(2)];
+    }
     return t;
   }
 
@@ -428,6 +449,17 @@ export class Converter {
     }
     return out + (n.entries.length ? stringify(n, 'snbt', this.game.timeline.get('1.14')) : '');
   }
+}
+
+/** Rewrites single commands for another version and remembers the answers. Releases with no rule between them
+ *  share them: only sounds are looked up release by release. */
+const RULES = ['1.9', '1.11', '1.13', '1.14', '1.16', '1.17', '1.19', '1.19.4', '1.20.2', '1.20.3', '1.20.5', '1.21', '1.21.2', '1.21.4', '1.21.5', '1.21.11', '26.1', '26.3'];
+export function rewriter(game, tables, from, to) {
+  if (!canConvert(game, from, to)) return (c) => c;
+  const conv = new Converter(game, tables, from, to), span = RULES.filter((id) => game.timeline.has(id) && conv.crosses(id)).join(), all = (game.rewritten ??= new Map());
+  const book = (key) => { if (!all.has(key)) { if (all.size > 40) all.delete(all.keys().next().value); all.set(key, new Map()); } return all.get(key); };
+  const shared = book(`${from.id} ${conv.up} ${span}`), mine = book(`${from.id} ${to.id}`);
+  return (command) => { const known = /sound /.test(command) ? mine : shared; let r = known.get(command); if (r === undefined) known.set(command, (r = conv.run(command).command)); return r; };
 }
 
 /** [a=1,b={…}] → [[a,'1'],[b,'{…}']] */
