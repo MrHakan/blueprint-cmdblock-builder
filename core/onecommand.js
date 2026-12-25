@@ -38,7 +38,7 @@ export function oneCommand(doc, v, opt = {}) {
 
 /** The commands the minecarts run, in order. */
 export function buildSteps(doc, plan, v, opt = {}) {
-  const isHead = (b) => b.command && !b.helper && b.id !== 'chain_command_block';
+  const isHead = (b) => b.command && (b.head || !b.helper) && b.id !== 'chain_command_block';
   const body = [], live = [];
   if (opt.quiet) live.push(`gamerule ${v.since('1.21.11') ? 'command_block_output' : 'commandBlockOutput'} false`);
   doc.sections.forEach((s, i) => {

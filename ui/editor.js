@@ -3,7 +3,7 @@
 import { h } from './dom.js';
 import { parseScript, checkScript, namesIn, KINDS } from '../core/script.js';
 
-const HEADINGS = ['# In chat', '# Setup', '# Controller', '# Manual'];
+const HEADINGS = ['# In chat', '# Setup', '# Controller', '# Manual', '# Event'];
 const MODIFIERS = ['[RUA]', '[RUN]', '[CUA]', '[CCA]', '[CUN]', '[IUA]', '[IUN]', '[ICA]', '[button]', '[lever]', '[sign]', '[wool]', '[red_wool]', '[birch_sign]', '[polished_blackstone_button]'];
 const NAMES = { I: 'Impulse', C: 'Chain', R: 'Repeating' };
 

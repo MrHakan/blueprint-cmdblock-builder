@@ -1,11 +1,12 @@
 // The node graph. Nodes describe what should happen; compile() writes it as script in the syntax of the
 // chosen version, so the same graph works for 1.8 and for the latest release.
 import { stringify } from './snbt.js';
-import { parseScript, readHeading } from './script.js';
+import { parseScript, readHeading, callsIn } from './script.js';
+import { rewriter } from './convert.js';
 import { writePlan } from './logic.js';
 import { commandsFor, KINDS } from './screen.js';
 
-const EXEC = 'exec', TEXT = 'string', SEL = 'selector', POS = 'position', NUM = 'number', NBT = 'nbt', ITEM = 'item', PART = 'component';
+const EXEC = 'exec', TEXT = 'string', SEL = 'selector', POS = 'position', NUM = 'number', NBT = 'nbt', ITEM = 'item', PART = 'component', CALL = 'call';
 export const GROUPS = {
   event: 'When', flow: 'Flow', command: 'Commands', data: 'Values',
 };
@@ -26,6 +27,9 @@ export const NODES = {
   chat_command: { title: 'In chat', group: 'event', about: 'Runs once while building, without leaving a command block.', in: [['Exec', EXEC], ['Command', TEXT]], out: [['Exec', EXEC]], fields: [MODS, f('command', 'Command', 'command', ''), ABOVE, { ...ABOVE, name: 'under', label: 'Lines under the heading', show: (d) => /\S/.test(d.under || '') }] },
   command_block: { title: 'Command block', group: 'event', about: 'One block with its own settings. Without a line coming in, it starts a new chain.', in: [['Exec', EXEC], ['Command', TEXT]], out: [['Exec', EXEC], ['Output', TEXT]],
     fields: [f('command', 'Command', 'command', ''), f('blockType', 'Block', 'select', 'Repeating', { options: ['Impulse', 'Chain', 'Repeating'] }), f('conditional', 'Conditional', 'bool', false), f('needsRedstone', 'Needs redstone', 'bool', false), ABOVE, { ...ABOVE, name: 'under', label: 'Lines under the heading', show: (d) => /\S/.test(d.under || '') }] },
+
+  event: { title: 'Event', group: 'event', about: 'A chain with a name. It waits until another card switches it on, then runs once, or every tick until it switches itself off.', in: [['Called', CALL]], out: [['Calls', CALL]],
+    fields: [f('title', 'Name', 'text', 'my_event'), f('when', 'Runs', 'select', 'called', { options: [['called', 'When called'], ['tick', 'Every tick'], ['once', 'Once, when placed'], ['build', 'Once, while building']] }), f('note', 'What it does', 'text', ''), f('commands', 'Commands', 'lines', '', { hint: 'One per line' })] },
 
   // --- flow
   if_condition: { title: 'If', group: 'flow', about: 'Asks once, then runs Yes or No, never both. Then goes on with After.', in: [['Exec', EXEC], ['Condition', TEXT]], out: [['True', EXEC], ['False', EXEC], ['After', EXEC]],
@@ -88,6 +92,18 @@ const emptyNbt = (s) => (s && s !== '{}' ? s : '');
 for (const [type, def] of Object.entries(NODES)) { def.type = type; def.about ??= ''; }
 export const pinType = (type, dir, name) => NODES[type]?.[dir].find(([n]) => n === name)?.[1];
 export const canLink = (a, b) => a === b || (b === TEXT && a !== EXEC && a !== ITEM && a !== PART) || (b === NUM && a === TEXT);
+/** Which cards an event card switches on: directly, or by setting the score another card waits for.
+ *  @returns {{from, to, asked: boolean}[]} */
+export function calls(graph) {
+  const events = graph.nodes.filter((n) => n.type === 'event'), named = new Map(events.map((n) => [n.data.title, n.id])), out = [], asks = new Map(), seen = new Set();
+  const add = (from, to, asked) => { const k = `${from} ${to}`; if (from !== to && !seen.has(k)) { seen.add(k); out.push({ from, to, asked }); } };
+  for (const n of events) for (const line of String(n.data.commands || '').split('\n')) for (const name of callsIn(line)) {
+    if (!named.has(name)) continue; add(n.id, named.get(name), false);
+    const m = line.match(/\bif score (\S+) (\S+) matches (-?\d+)(?=\s)/); if (m) asks.set(`${m[1]} ${m[2]} ${m[3]}`, named.get(name));
+  }
+  if (asks.size) for (const n of events) for (const m of String(n.data.commands || '').matchAll(/\bplayers set (\S+) (\S+) (-?\d+)(?=\n|$)/g)) { const to = asks.get(`${m[1]} ${m[2]} ${m[3]}`); if (to) add(n.id, to, true); }
+  return out;
+}
 export const defaults = (type) => Object.fromEntries(NODES[type].fields.map((x) => [x.name, x.default]));
 
 // ---------------------------------------------------------------------------------------------- compile
@@ -152,6 +168,7 @@ export function compile(graph, v, game, tables) {
   const push = (text, n) => { lines.set(out.length, n?.id); out.push(text); };
   const from = (id, pin) => graph.links.filter((l) => l.from === id && l.out === pin).map((l) => nodes.get(l.to)).filter(Boolean);
   const into = (id, pin) => graph.links.find((l) => l.to === id && l.in === pin);
+  const EVENT = { called: '# Event', tick: '# Controller', once: '# Setup', build: '# In chat' };
   const own = (n) => n.type === 'chat_command' || n.type === 'command_block';
   const blocks = new Map([...nodes.values()].filter((n) => n.type === 'command_block').map((n) => [n.id, n.data]));
   const lookUp = (n, name, vars) => {
@@ -347,6 +364,7 @@ export function compile(graph, v, game, tables) {
   const needs = new Set(), sections = [];
   let kindNow = '';
   for (const n of starts) {
+    if (n.type === 'event') { run.add(n.id); if (!/\S/.test(n.data.commands || '')) say(n, 'This event has no commands yet'); sections.push({ n, d: n.data, kind: 'event', plan: [] }); continue; }
     kindNow = { chat_command: 'chat', command_block: 'block' }[n.type] || n.type;
     const single = own(n), d = dataOf(n, {}), plan = [];
     run.add(n.id);
@@ -356,6 +374,15 @@ export function compile(graph, v, game, tables) {
     sections.push({ n, d, kind: kindNow, plan });
   }
   for (const { n, d, kind, plan } of sections) {
+    if (kind === 'event') {                             // commands as they were written, for the version they were written for
+      if (!/\S/.test(d.commands || '')) continue;
+      const home = d.home && game.timeline.has(d.home) ? game.timeline.get(d.home) : null, to = home && home.index !== v.index ? rewriter(game, tables, home, v) : (x) => x;
+      if (n.data.above !== null) for (const t of String(n.data.above ?? '').split('\n')) push(besides(t), t.trim() ? n : undefined);
+      push(n.data.heading && readHeading(n.data.heading)?.title === d.title && d.when === 'called' ? n.data.heading : `${EVENT[d.when] || EVENT.called}${d.title ? ` ${d.title}` : ''}`, n);
+      if (d.note) push(`# ${headingLike(d.note) ? ': ' : ''}${d.note}`, n);
+      for (const t of String(d.commands).split('\n')) { const m = t.match(/^\s*((?:\[[^\]]*\])*)\s*([a-z/].*)$/); push(m ? `${m[1]}${m[1] ? ' ' : ''}${to(m[2])}` : t, n); }
+      continue;
+    }
     const w = writePlan(plan.map((s) => (s.block ? { ...s, mods: '' } : s)), v, { kind: kind === 'chat' ? 'chat' : 'blocks', say: (node, m, soft) => say(node, m, soft) });
     w.needs.forEach((x) => needs.add(x));
     if (!w.lines.some((l) => !l.note)) continue;
@@ -405,7 +432,7 @@ export function compile(graph, v, game, tables) {
 }
 /** A note must not be mistaken for a section heading. */
 const besides = (t) => (!t.trim() ? '' : readHeading(t) ? `# : ${t.trim().replace(/^#\s*/, '')}` : /^\s*[#[]/.test(t) ? t.trimEnd() : `# ${t}`);
-const headingLike = (t) => /^(in chat|setup|controller|command blocks?|manual)\b/i.test(t.trim());
+const headingLike = (t) => /^(in chat|setup|controller|command blocks?|manual|event)\b/i.test(t.trim());
 
 // ---------------------------------------------------------------------------------------------- import
 /** Lay a script out as nodes: one column of cards per section, commands left to right. Whatever has no card
@@ -431,6 +458,10 @@ export function graphFromScript(text) {
     const heading = s.line < 0 ? '' : doc.lines[s.line].raw.trim(), said = { above: lead.length ? lead.join('\n') : nodes.length ? null : '' };
     let prev, items = s.items;
     headOf = s; plainBlock = false;
+    if (s.kind === 'event') {                           // stays one card, however long it is
+      const last = Math.max(s.items.at(-1).line, s.signs.at(-1)?.line ?? 0), own = doc.lines.slice(done, last + 1).map((i) => i.raw.trimEnd()); done = last + 1;
+      add('event', x, { title: s.title, when: 'called', note: '', commands: own.join('\n'), ...said, heading }); y += 330; continue;
+    }
     if (s.kind === 'chat') { prev = add('chat_command', x, { command: first.written, ...said, heading, ...over(upTo(first.line), 'under'), ...(m ? { mods: m } : {}) }); items = items.slice(1); }
     else if (/^#\s?command/i.test(heading) && !s.title && /^\[[RCI]U[AN]\]$/.test(m)) {
       prev = add('command_block', x, { command: first.written, blockType: BLOCK[first.type], conditional: false, needsRedstone: !first.auto, ...said, heading, ...over(upTo(first.line), 'under') });

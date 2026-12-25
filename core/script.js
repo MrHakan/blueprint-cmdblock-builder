@@ -11,13 +11,24 @@ export const KINDS = {
   setup: { name: 'Setup', does: 'Runs once, as soon as it is placed' },
   controller: { name: 'Controller', does: 'Runs every tick' },
   manual: { name: 'Manual', does: 'Runs when you power it' },
+  event: { name: 'Event', does: 'Waits until another section switches it on' },
 };
-const HEADING = /^#\s?(in chat|setup|controller|command blocks?|manual)\b\s*[:\-–]?\s*(.*)$/i;
+const HEADING = /^#\s?(in chat|setup|controller|command blocks?|manual|event)\b\s*[:\-–]?\s*(.*)$/i;
 const KIND_OF = (h) => (/^command/i.test(h) ? 'controller' : /^in chat/i.test(h) ? 'chat' : h.toLowerCase());
 export const readHeading = (line) => { const m = line.trim().match(HEADING); return m ? { kind: KIND_OF(m[1]), title: m[2] } : null; };
 export const headingKind = (line) => readHeading(line)?.kind ?? null;
 
-const FIRST = { setup: { type: 'I', auto: true }, controller: { type: 'R', auto: true }, manual: { type: 'I', auto: false } };
+const FIRST = { setup: { type: 'I', auto: true }, controller: { type: 'R', auto: true }, manual: { type: 'I', auto: false }, event: { type: 'R', auto: false } };
+
+/** `data merge block {turn} {auto:1b}`: a section's name in braces stands for the place of its first block, seen
+ *  from the block that runs the command. layout.js fills in the numbers. */
+const REF = /((?:^|\s)(?:block|blockdata|blocks|setblock|positioned)\s)\{([A-Za-z_][^{}:"'=,]*)\}/g;
+export const replaceRefs = (command, fn) => (command.includes(' {') ? command.replace(REF, (m, lead, name) => { const to = fn(name.trim()); return to === null || to === undefined ? m : lead + to; }) : command);
+export const refsIn = (command) => (command.includes(' {') ? [...command.matchAll(REF)].map((m) => ({ name: m[2].trim(), start: m.index + m[1].length, end: m.index + m[0].length })) : []);
+/** The names of the sections a command switches on. */
+export const callsIn = (command) => (/\bauto:\s*(1|true)/.test(command) ? refsIn(command).map((r) => r.name) : []);
+/** Does this section say itself when to stop? If not, layout.js puts a block in front that does. */
+export const stopsItself = (s) => s.items.some((i) => /\bauto:\s*(0|false)/.test(i.command) && (/\bblock(?:data)? ~ ~ ~ /.test(i.command) || refsIn(i.command).some((r) => r.name === s.title)));
 
 export function parseScript(text) {
   const sections = [], problems = [], lines = [];
@@ -108,7 +119,7 @@ export function nearestPlayer(command) {
 export function namesIn(text) {
   return {
     objectives: [...new Set([...text.matchAll(/scoreboard objectives add ([\w\-+.]+)/g)].map((m) => m[1]))],
-    holders: [...new Set([...text.matchAll(/(?:^|\s)([#$][\w\-+.]+)(?=\s)/g)].map((m) => m[1]).filter((n) => !/^#(minecraft|setup|manual|controller)$/i.test(n)))],
+    holders: [...new Set([...text.matchAll(/(?:^|\s)([#$][\w\-+.]+)(?=\s)/g)].map((m) => m[1]).filter((n) => !/^#(minecraft|setup|manual|controller|event)$/i.test(n)))],
   };
 }
 
@@ -120,19 +131,28 @@ export const breaks = (p) => p.severity === 'error' || p.code === 'version' || p
 export function checkScript(doc, game, v, { colours = true, names } = {}) {
   const problems = doc.problems.map((p) => ({ ...p }));
   const put = (line, start, end, message, extra = {}) => problems.push({ line, start, end, message, severity: 'error', ...extra });
+  const titles = new Set(doc.sections.map((s) => s.title).filter(Boolean));
   for (const info of doc.lines) {
     if (!info.item) continue;
-    const res = game.commands.check(info.item.source, v, names);
+    // a section's name reads like the position it stands for, and is as long
+    const src = info.item.source, refs = refsIn(src), res = game.commands.check(refs.length ? replaceRefs(src, (n) => `~${'0'.repeat(Math.max(0, n.length - 3))} ~ ~`) : src, v, names);
+    for (const r of refs) {
+      const at = [info.line, r.start + info.item.col, r.end + info.item.col];
+      if (!titles.has(r.name)) put(...at, `No section is called ${r.name}`);
+      else if (info.kind === 'chat') put(...at, 'A section name only works in a command block, because it counts from there');
+      else if (/^execute\b.*\s(at|positioned|align|in|summon)\s/.test(src.slice(0, r.start).replace(/ positioned $/, ' '))) put(...at, `{${r.name}} counts from this command block, so nothing before it may move the command`);
+    }
     if (colours) info.colours = res.tokens.map(([t, s, e]) => [t, s + info.item.col, e + info.item.col]);
     for (const p of res.problems) problems.push({ ...p, line: info.line, start: p.start + info.item.col, end: Math.min(p.end + info.item.col, Math.max(info.raw.length, p.start + info.item.col + 1)) });
   }
   for (const s of doc.sections) {
     if (s.kind === 'chat') continue;
+    if (s.kind === 'event' && !v.chains && s.line >= 0) put(s.line, 0, doc.lines[s.line].raw.length, 'Events need 1.9 or newer: older command blocks cannot be switched on by a command', { code: 'version' });
     s.items.forEach((item, k) => {
       const at = item.explicit;
       if (!v.chains) {
         if (item.conditional) put(at.line, at.start, at.end, 'Conditional command blocks need 1.9 or newer', { code: 'version' });
-        if (at && ((item.type === 'C' && k === 0) || (item.type !== 'C' && k > 0) || (item.type === 'R' && s.kind !== 'controller'))) put(at.line, at.start, at.end, 'Block types cannot be mixed before 1.9. The section decides how the commands run', { code: 'version' });
+        if (at && ((item.type === 'C' && k === 0) || (item.type !== 'C' && k > 0) || (item.type === 'R' && s.kind !== 'controller' && s.kind !== 'event'))) put(at.line, at.start, at.end, 'Block types cannot be mixed before 1.9. The section decides how the commands run', { code: 'version' });
         if (item.trigger && k > 0) put(item.trigger.span.line, item.trigger.span.start, item.trigger.span.end, 'Before 1.9 only the first command of a section can have a button', { code: 'version' });
         if (item.wool && v.index < game.timeline.indexOf('1.8')) put(item.wool.span.line, item.wool.span.start, item.wool.span.end, '[wool] needs 1.8 or newer', { code: 'version' });
       } else {
