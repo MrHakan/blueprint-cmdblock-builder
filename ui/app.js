@@ -19,6 +19,7 @@ import { KINDS, findLines, insertInto, replaceIn } from '../core/screen.js';
 import { EXAMPLES } from './examples.js';
 import { Learn } from './learn.js';
 import { Tools } from './tools.js';
+import { Play } from './play.js';
 
 const SAVE = 'blueprint.project', PREFS = 'blueprint.prefs';
 const prefs = store.get(PREFS, {});
@@ -33,7 +34,7 @@ const { timeline } = game;
 setPictures(pictures);
 
 // ------------------------------------------------------------------------------------------ the project
-const blank = () => ({ name: '', version: timeline.latest.id, script: '', graph: null, facing: 'north', wrap: 0, quiet: null, egg: null, credit: null, drawn: false, mirror: false, screen: null });
+const blank = () => ({ name: '', version: timeline.latest.id, script: '', graph: null, facing: 'north', wrap: 0, quiet: null, egg: null, credit: null, drawn: false, mirror: false, screen: null, guide: null });
 const project = Object.assign(blank(), await firstProject());
 if (!timeline.has(project.version)) project.version = timeline.latest.id;
 let v = timeline.get(project.version), view = 'script';
@@ -90,6 +91,14 @@ const learn = new Learn($('#learn'), { game, on: {
 const tools = new Tools($('#tools'), { game, tables, suggest, on: {
   version: (id) => setVersion(id), script: () => project.script, screen: (kind, el) => { screen.load(kind, el, null); show('screen'); },
   put: (runs, commands, name) => write(insertInto(project.script, runs, commands, name), `${name} added to the script`) } });
+const play = new Play($('#play'), { game, tables, onRun: (lines) => { if (view === 'graph' && inGraph()) graph.glow(lines); }, onSize: () => { if (view === 'play') { sight = 'game'; show(small); } else show('play'); } });
+/** Beside the editor there is room for the drawing or for the game. */
+let sight = 'drawing', small = 'script', anew = false;
+function look(what = sight) {
+  sight = what; for (const b of $('#sight').children) b.setAttribute('aria-pressed', String(b.dataset.sight === sight));
+  const on = view === 'play' || (sight === 'game' && (view === 'script' || view === 'graph')); play.size.textContent = view === 'play' ? 'Beside the editor' : 'Full view'; play.size.title = view === 'play' ? 'Put it back next to the script or the graph' : 'Use the whole window'; $('#drawing').classList.toggle('gaming', on); if (on) play.open(); else { play.close(); graph.glow(); }
+}
+for (const b of $('#sight').children) b.addEventListener('click', () => look(b.dataset.sight));
 graph.onScreen = (n) => { screen.load(KINDS[n.data.kind] ? n.data.kind : 'title', n.data.el || {}, { node: n.id }); show('screen'); };
 
 // ------------------------------------------------------------------------------------------ painting
@@ -100,6 +109,7 @@ function paint() {
   const r = output.compute(ctx);
   output.update(ctx);
   drawing.show(r ? r.layout : { blocks: [], size: { x: 0, y: 0, z: 0 } }, { name: project.name, v, length: r?.length, facing: project.facing, wrap: project.wrap });
+  play.update({ script: project.script, v, facing: project.facing, wrap: project.wrap, guide: project.guide, fresh: anew }); anew = false;
   problems(); status();
 }
 const paintSoon = debounce(paint, 60);
@@ -170,14 +180,15 @@ function status() {
 // ------------------------------------------------------------------------------------------ views
 const PAGES = { learn, tools };
 /** Lessons and tools have addresses of their own, such as #learn/once, so they can be linked to. */
-const route = () => location.hash.match(/^#(script|graph|screen|codex|learn|tools)(?:\/([\w/.-]+))?$/);
+const route = () => location.hash.match(/^#(script|graph|play|screen|codex|learn|tools)(?:\/([\w/.-]+))?$/);
 const address = (name, sub) => history.replaceState(null, '', name === 'script' ? location.pathname : `#${name}${sub ? `/${sub}` : ''}`);
 function show(name, sub) {
   if (name !== view) scrollTo(0, 0);                     // on a phone the page itself scrolls
+  if (name === 'script' || name === 'graph') small = name;
   view = name; document.body.dataset.view = name;
   for (const b of document.querySelectorAll('[data-view-tab]')) b.setAttribute('aria-selected', String(b.dataset.viewTab === name));
   for (const p of document.querySelectorAll('[data-view-panel]')) p.hidden = p.dataset.viewPanel !== name;
-  suggest.hide();
+  suggest.hide(); look();
   if (name === 'codex') { codex.open(); if (sub) codex.go(sub); } else codex.close();
   if (name === 'screen') screen.open(); else screen.close();
   for (const [k, p] of Object.entries(PAGES)) if (k === name) p.open(sub); else p.close();
@@ -201,10 +212,10 @@ for (const b of document.querySelectorAll('[data-view-tab]')) b.addEventListener
 const nameBox = $('#name');
 nameBox.addEventListener('input', () => { project.name = nameBox.value; changed(); });
 function open(p, message) {
-  const before = structuredClone(project);
+  const before = structuredClone(project); anew = true;
   Object.assign(project, blank(), p); if (!timeline.has(project.version)) project.version = v.id;
   nameBox.value = project.name; v = timeline.get(project.version);
-  graph.v = v; graph.load(project.graph || { version: 2, nodes: [], links: [] }); editor.v = v; editor.game = game; editor.set(project.script); setVersion(project.version); show(view === 'graph' ? view : 'script');
+  graph.v = v; graph.load(project.graph || { version: 2, nodes: [], links: [] }); editor.v = v; editor.game = game; editor.set(project.script); setVersion(project.version); show(view === 'graph' || view === 'play' ? view : 'script');
   if (message) toast(message, { undo: () => open(before) });
 }
 $('#new').addEventListener('click', () => open({ version: v.id }, 'Started a new project'));
@@ -229,10 +240,10 @@ $('#examples').addEventListener('click', () => {
     const ways = EXAMPLES.filter((x) => x.name === name), x = ways.find((w) => fits(w, mine)) || ways.at(-1), to = ways.at(-1).to, want = fits(x, mine) ? mine.id : x.to || timeline.latest.id;
     return h('button', { class: 'ex', onclick: async () => {
       d.close(); let made = { script: x.text };
-      if (x.graph) try { made = { graph: readGraph(structuredClone(await loadFile(x.graph))), drawn: true }; show('graph'); } catch (e) { return toast(`${name} could not be opened. ${e.message}`, { tone: 'bad' }); }
+      if (x.graph) try { made = { graph: readGraph(structuredClone(await loadFile(x.graph))), drawn: true, wrap: x.wrap || 0, guide: x.guide || null }; if (x.play) sight = 'game'; if (view !== 'play') show('graph'); } catch (e) { return toast(`${name} could not be opened. ${e.message}`, { tone: 'bad' }); }
       const before = v.id; lent = want === mine.id ? null : { from: mine.id, to: want };
       open({ name, ...made, version: want }, `Opened ${name}${want === mine.id ? (want === before ? '' : ` and went back to ${want}`) : `. It does not work in ${mine.id}, so the version is now ${want}`}`);
-    } }, h('b', {}, name), h('span', {}, x.about), h('small', {}, to ? `${ways[0].from} to ${to}` : `${ways[0].from} and up`));
+    } }, h('b', {}, name), h('span', {}, x.about), x.by && h('span', { class: 'exby' }, x.by), h('small', {}, to ? `${ways[0].from} to ${to}` : `${ways[0].from} and up`));
   })), { wide: true });
 });
 $('#import').addEventListener('click', () => {
@@ -245,7 +256,8 @@ $('#about').addEventListener('click', () => dialog('About', [
   h('p', {}, 'Write command block builds as text or as a graph, and take them to any version of Minecraft: Java Edition since command blocks were added in 1.4.2.'),
   h('p', {}, 'New to this? Start with ', h('a', { href: '#learn/blocks', onclick: (e) => e.target.closest('dialog').close() }, 'the first lesson'), '. The lessons owe a lot to the wiki of ', h('a', { href: 'https://minecraftcommands.github.io/wiki/', target: '_blank', rel: 'noopener' }, 'r/MinecraftCommands'), ' and to the ', h('a', { href: 'https://minecraft.wiki/', target: '_blank', rel: 'noopener' }, 'Minecraft Wiki'), '.'),
   h('p', {}, 'The script format and the original Command Block Assembler are by ', h('a', { href: 'https://www.reddit.com/user/GalSergey', target: '_blank', rel: 'noopener' }, 'GalSergey'), '. You can support them on ', h('a', { href: 'https://www.patreon.com/GalSergey', target: '_blank', rel: 'noopener' }, 'Patreon'), ' or look at ', h('a', { href: 'https://modrinth.com/user/GalSergey', target: '_blank', rel: 'noopener' }, 'their data packs'), '. Thank you to Mr. Papaveraceae for the support.'),
-  h('h3', {}, 'The script'), h('pre', { class: 'cheat' }, '# In chat          runs once, no command block\n# Setup            runs once when placed\n# Controller       runs every tick\n# Manual           runs when powered\n\n[RUA] [CCA] [IUN]  Repeating/Chain/Impulse,\n                   Conditional/Unconditional,\n                   Always active/Needs redstone\n[button] [lever]   put one on top\n[sign] a | b | c   sign on the front\n[red_wool]         pad for a redstone block\n\nBlank lines before a heading leave a gap.\nOther lines starting with # are notes.'),
+  h('p', {}, 'The Buckshot Roulette example is ', h('b', {}, 'buckshotmc'), ' by ', h('a', { href: 'https://github.com/KenzoNight', target: '_blank', rel: 'noopener' }, 'KenzoNight'), ', used with permission. Its table and shotgun are animated from ', h('a', { href: 'https://block-display.com/bd/31623', target: '_blank', rel: 'noopener' }, 'Buckshot Roulette Table'), ' by xXgidroXx, under ', h('a', { href: 'https://block-display.com/bdl-licenses', target: '_blank', rel: 'noopener' }, 'BDL BY-NC'), ', so it may not be used commercially. Buckshot Roulette itself is a game by Mike Klubnika.'),
+  h('h3', {}, 'The script'), h('pre', { class: 'cheat' }, '# In chat          runs once, no command block\n# Setup            runs once when placed\n# Controller       runs every tick\n# Manual           runs when powered\n# Event name       waits for another section\n\n[RUA] [CCA] [IUN]  Repeating/Chain/Impulse,\n                   Conditional/Unconditional,\n                   Always active/Needs redstone\n[button] [lever]   put one on top\n[sign] a | b | c   sign on the front\n[red_wool]         pad for a redstone block\n\nBlank lines before a heading leave a gap.\nOther lines starting with # are notes.'),
   h('p', { class: 'hint' }, 'Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.')]));
 addEventListener('keydown', (e) => { if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); $('#save').click(); } });
 
@@ -258,4 +270,4 @@ $('#loading').remove(); document.body.classList.add('ready');
 { const r = route(); show(r ? r[1] : 'script', r?.[2]); }
 if (shared) toast('Opened from a link');
 addEventListener('hashchange', async () => { const r = route(); if (r) return show(r[1], r[2]); if (!location.hash.startsWith('#p=')) return; try { const p = fromShare(await unpack(location.hash.slice(3))); history.replaceState(null, '', location.pathname); open(p, 'Opened from a link'); } catch (e) { toast(e.message, { tone: 'bad' }); } });
-window.blueprint = { game, project, editor, graph, drawing, output, screen, learn, tools, setVersion, show };
+window.blueprint = { game, project, editor, graph, drawing, output, screen, learn, tools, play, setVersion, show };

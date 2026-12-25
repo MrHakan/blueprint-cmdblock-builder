@@ -25,7 +25,7 @@ export function placeAt(e, now) { const g = e.glide, k = part(g, now); if (k >= 
 export class World {
   /** @param o.players names of who is there  @param o.seed the same seed plays the same game */
   constructor({ players = ['Steve', 'Alex'], seed = 1, spawn = [0.5, 0, 4.5], ground = 'grass_block' } = {}) {
-    Object.assign(this, { time: 0, day: 1000, weather: 'clear', ground, spawn, blocks: new Map(), entities: [], players: [], tags: new Map(), objectives: new Map(), slots: {}, storage: new Map(), bars: new Map(), teams: new Map(), rules: new Map(), events: [], due: [], code: new Map(), unknown: new Map(), broken: [], build: new Map(), clocks: [], dirty: new Set(), changed: new Set(), ids: 0, seed: seed >>> 0, v: null, ran: 0 });
+    Object.assign(this, { time: 0, day: 1000, weather: 'clear', ground, spawn, blocks: new Map(), entities: [], players: [], tags: new Map(), objectives: new Map(), slots: {}, storage: new Map(), bars: new Map(), teams: new Map(), rules: new Map(), events: [], hot: new Set(), due: [], code: new Map(), unknown: new Map(), broken: [], build: new Map(), clocks: [], dirty: new Set(), changed: new Set(), ids: 0, seed: seed >>> 0, v: null, ran: 0 });
     players.forEach((name, i) => { const e = this.spawnEntity('player', [spawn[0] + (i % 2 ? 1.5 : 0) + i * 0.01, spawn[1], spawn[2]], {}); Object.assign(e, { player: true, name, mode: 'creative', chat: [], times: [10, 70, 20], inv: new Map(), slot: 0, level: 0, xp: 0, eye: 1.62, rot: [180, 0] }); e.glide.rot = e.glide.was = e.rot; this.players.push(e); });
   }
   random() { let t = (this.seed = (this.seed + 0x6d2b79f5) >>> 0); t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }
@@ -33,16 +33,15 @@ export class World {
   // ---- the build
   /** Places a build, or swaps it for the same one written for another version. Everything else stays as it is:
    *  who sits where, scores, displays in the middle of a move, and which event was about to run.
-   *  @param o.check says what is wrong with a command in this version, or null  @param o.modern rewrites one for the parser here */
-  load({ doc, layout, v, check = () => null, modern = null, dialect = v }) {
+   *  @param o.bad lines that do not work in this version, with the reason. They do nothing  @param o.modern rewrites a command for the parser here */
+  load({ doc, layout, v, bad = new Map(), modern = null, dialect = v }) {
     const first = !this.build.size, old = new Map(); for (const [key, b] of this.build) { if (b.slot && b.cb) old.set(b.slot, b.cb); if (this.blocks.get(key) === b) this.wipe(key); }
-    const waiting = new Map(this.due.map((b, i) => [b.slot, i])); Object.assign(this, { v: dialect, version: v, modern, due: [], clocks: [], broken: [], build: new Map(), code: new Map() }); const n = new Map(), rows = new Map(), fresh = [];
+    const waiting = new Map(this.due.map((b, i) => [b.slot, i])); Object.assign(this, { v: dialect, version: v, modern, due: [], clocks: [], broken: [...bad].map(([line, message]) => ({ line, message })), build: new Map(), code: new Map() }); const n = new Map(), rows = new Map(), fresh = [];
     for (const b of layout.blocks) {
       const id = b.id === 'wool' ? `${b.colour || 'white'}_wool` : b.id === 'sign' ? `${b.wood || 'oak'}_${b.wall ? 'wall_' : ''}sign` : b.id, st = {}; if (TYPE[id] || b.wall) st.facing = b.facing; if (TYPE[id]) st.conditional = String(!!b.conditional); if (b.trigger) Object.assign(st, { face: 'floor', facing: 'north', powered: 'false' }); if (b.id === 'sign' && !b.wall) st.rotation = String(Math.round(((YAW[b.facing] + 180) % 360) / 22.5) % 16);
       const block = { id, st, at: [b.x, b.y, b.z], data: b.text ? { lines: b.text } : null, line: b.line, kind: b.kind, section: b.section };
       if (TYPE[id]) {
-        const i = n.get(b.section) || 0; n.set(b.section, i + 1); block.slot = `${doc.sections[b.section]?.title || b.section}|${b.kind}|${i}`; const was = old.get(block.slot); block.cb = { type: TYPE[id], conditional: !!b.conditional, auto: !!b.auto, powered: !!was?.powered, command: b.command || '', wins: was?.wins ?? 0, last: -1 };
-        const bad = b.command && check(b.command); if (bad) this.broken.push({ line: b.line, message: bad });
+        const i = n.get(b.section) || 0; n.set(b.section, i + 1); block.slot = `${doc.sections[b.section]?.title || b.section}|${b.kind}|${i}`; const was = old.get(block.slot); block.cb = { type: TYPE[id], conditional: !!b.conditional, auto: !!b.auto, powered: !!was?.powered, command: b.command || '', wins: was?.wins ?? 0, last: -1, dead: bad.has(b.line) };
         if (was) { block.cb.auto = was.auto; if (was.written) Object.assign(block.cb, { command: was.command, written: true }); }
         if (!v.chains && b.command && !b.helper) { if (!rows.has(b.section)) rows.set(b.section, { kind: b.kind, list: [], ran: old.size > 0 }); rows.get(b.section).list.push(block); }
         if (v.chains && (was ? waiting.has(block.slot) : block.cb.auto && block.cb.type !== 'C')) fresh.push(block);
@@ -50,7 +49,7 @@ export class World {
       this.put(block); this.build.set(block.at.join(), block);
     }
     fresh.sort((a, b) => (waiting.get(a.slot) ?? 1e9) - (waiting.get(b.slot) ?? 1e9)); for (const b of fresh) this.queue(b); this.clocks = [...rows.values()];
-    if (first) for (const s of doc.sections) if (s.kind === 'chat') for (const i of s.items) { const bad = check(i.command); if (bad) this.broken.push({ line: i.line, message: bad }); else this.exec(i.command, { self: this.players[0], pos: [...this.players[0].pos], rot: [...this.players[0].rot], anchor: 'feet' }); }
+    if (first) for (const s of doc.sections) if (s.kind === 'chat') for (const i of s.items) if (!bad.has(i.line)) this.exec(i.command, { self: this.players[0], pos: [...this.players[0].pos], rot: [...this.players[0].rot], anchor: 'feet' });
     return this;
   }
   /** What a command does, worked out once. */
@@ -63,7 +62,7 @@ export class World {
 
   // ---- command blocks
   queue(b) { if (!b.queued) { b.queued = true; this.due.push(b); } }
-  perform(b) { const cb = b.cb; if (cb.last === this.time) return false; cb.last = this.time; const [x, y, z] = b.at; cb.wins = cb.command && this.exec(cb.command, { self: null, pos: [x + 0.5, y + 0.5, z + 0.5], rot: [YAW[b.st.facing] ?? 0, 0], anchor: 'feet' }) !== null ? 1 : 0; return true; }
+  perform(b) { const cb = b.cb; if (cb.last === this.time) return false; cb.last = this.time; if (b.line !== undefined) this.hot.add(b.line); const [x, y, z] = b.at; cb.wins = cb.command && (!cb.dead || cb.written) && this.exec(cb.command, { self: null, pos: [x + 0.5, y + 0.5, z + 0.5], rot: [YAW[b.st.facing] ?? 0, 0], anchor: 'feet' }) !== null ? 1 : 0; return true; }
   met(b) { if (!b.cb.conditional) return true; const s = STEP[b.st.facing]; return (this.blocks.get(b.at.map((n, i) => n - s[i]).join())?.cb?.wins || 0) > 0; }
   fire(b) {
     if (this.blocks.get(b.at.join()) !== b) return; const cb = b.cb;
@@ -179,7 +178,7 @@ export class World {
 
   // ---- time
   step() {
-    this.time++; this.day++; this.events = [];
+    this.time++; this.day++; this.events = []; this.hot.clear();
     if (this.held) for (const b of this.held) if (this.time >= b.until) { this.held.delete(b); if (b.cb) this.power(b, false); else if (this.blocks.get(b.at.join()) === b) { this.state(b, { powered: 'false' }); this.event({ k: 'sound', id: 'block.stone_button.click_off', volume: 0.3, pitch: 0.5, to: null }); } }
     const due = this.due; this.due = []; for (const b of due) b.queued = false; for (const b of due) this.fire(b);
     // before 1.9 a clock of redstone does this. What counts is the order of the commands

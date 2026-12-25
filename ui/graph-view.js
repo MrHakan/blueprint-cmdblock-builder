@@ -2,7 +2,8 @@
 import { h, clear, icon, toast } from './dom.js';
 import { KINDS, textOf } from '../core/screen.js';
 import { css } from './font.js';
-import { NODES, GROUPS, defaults, canLink, pinType, compile } from '../core/graph.js';
+import { NODES, GROUPS, defaults, canLink, pinType, compile, calls } from '../core/graph.js';
+import { replaceRefs } from '../core/script.js';
 
 /** Pins keep the names old files use; people see these. */
 const PINS = { Command: 'as text', Output: 'as text', Exec: 'Then', True: 'Yes', False: 'No', 'Loop Body': 'Each time', Completed: 'Afterwards', 'Then 0': 'First', 'Then 1': 'Second', 'Then 2': 'Third', 'Then 3': 'Fourth' };
@@ -39,7 +40,7 @@ export class GraphView {
     this.lastTag = tag; this.lastAt = Date.now(); this.redo = [];
     fn(); this.commit();
   }
-  commit() { this.result = compile(this.graph, this.v, this.game, this.tables); this.paintIssues(); this.empty.hidden = this.graph.nodes.length > 0; this.onChange(this.graph, this.result); }
+  commit() { this.called = null; this.result = compile(this.graph, this.v, this.game, this.tables); this.paintIssues(); this.empty.hidden = this.graph.nodes.length > 0; const events = this.graph.nodes.filter((n) => n.type === 'event'); if (events.length) { for (const n of events) { const t = this.cards.get(n.id)?.querySelector('h3'), name = n.data.title || NODES.event.title; if (t && t.textContent !== name) t.textContent = name; } this.wires(); } this.onChange(this.graph, this.result); }
   back() { if (!this.undo.length) return; this.redo.push(this.snapshot()); this.graph = JSON.parse(this.undo.pop()); this.lastTag = null; this.rebuild(); this.commit(); }
   forward() { if (!this.redo.length) return; this.undo.push(this.snapshot()); this.graph = JSON.parse(this.redo.pop()); this.rebuild(); this.commit(); }
   nextId() { return Math.max(0, ...this.graph.nodes.map((n) => n.id)) + 1; }
@@ -49,6 +50,10 @@ export class GraphView {
   link(from, out, to, inn) {
     const a = this.node(from), b = this.node(to);
     if (!a || !b || a === b || !canLink(pinType(a.type, 'out', out), pinType(b.type, 'in', inn))) return false;
+    if (pinType(b.type, 'in', inn) === 'call') {        // an event is switched on by a command, so that is what a wire writes
+      const name = String(b.data.title || '').trim(); if (!name || calls(this.graph).some((c) => c.from === from && c.to === to && !c.asked)) return true;
+      a.data.commands = `${String(a.data.commands || '').trimEnd()}\ndata merge block {${name}} {auto:1b}`.trim(); a.data.home ??= this.v.since('1.13') ? this.v.id : undefined; return true;
+    }
     const exec = pinType(b.type, 'in', inn) === 'exec';
     // a value goes into one place at a time, a line of commands leaves from one place at a time
     this.graph.links = this.graph.links.filter((l) => !(exec ? l.from === from && l.out === out : l.to === to && l.in === inn));
@@ -68,14 +73,14 @@ export class GraphView {
   starter() { this.edit(() => { const a = this.add('manual', 60, 80), b = this.add('give', 380, 80); this.link(a.id, 'Exec', b.id, 'Exec'); this.rebuild(); }); this.fit(); }
 
   // ------------------------------------------------------------------------------------ cards
-  rebuild() { this.layer.replaceChildren(); this.cards.clear(); for (const n of this.graph.nodes) this.card(n); this.empty.hidden = this.graph.nodes.length > 0; if (this.v) { this.result = compile(this.graph, this.v, this.game, this.tables); this.paintIssues(); } this.wires(); }
+  rebuild() { this.called = null; this.layer.replaceChildren(); this.cards.clear(); for (const n of this.graph.nodes) this.card(n); this.empty.hidden = this.graph.nodes.length > 0; if (this.v) { this.result = compile(this.graph, this.v, this.game, this.tables); this.paintIssues(); } this.wires(); }
 
   card(n) {
     const def = NODES[n.type], el = h('article', { class: `card g-${def.group} c-${n.type}`, 'data-id': String(n.id), style: { left: `${n.x}px`, top: `${n.y}px` } });
     const linked = (pin) => this.graph.links.some((l) => l.to === n.id && l.in === pin);
     const pin = (dir, name, type) => h('span', { class: `pin ${dir} p-${type}`, 'data-dir': dir, 'data-pin': name, 'data-type': type, title: PINS[name] || name });
     const execIn = def.in.find(([, t]) => t === 'exec'), outs = def.out, first = outs[0]?.[1] === 'exec' && outs.filter(([, t]) => t === 'exec').length === 1 ? outs[0] : null;
-    el.append(h('header', {}, execIn && pin('in', execIn[0], 'exec'), h('h3', {}, def.title), h('span', { class: 'flag', hidden: true }, '!'), h('button', { class: 'del', title: 'Delete this card', 'aria-label': `Delete ${def.title}`, onclick: () => this.edit(() => this.remove(new Set([n.id]))) }, '×'), first && pin('out', first[0], 'exec')));
+    el.append(h('header', {}, execIn && pin('in', execIn[0], 'exec'), h('h3', { title: def.title }, (n.type === 'event' && n.data.title) || def.title), h('span', { class: 'flag', hidden: true }, '!'), h('button', { class: 'del', title: 'Delete this card', 'aria-label': `Delete ${def.title}`, onclick: () => this.edit(() => this.remove(new Set([n.id]))) }, '×'), first && pin('out', first[0], 'exec')));
     const body = h('div', { class: 'cbody' }), done = new Set();
     const PAIR = { Target: 'target', Message: 'message', Text: 'text', Item: 'item', Count: n.type === 'loop' ? 'iterations' : 'count', Position: 'position', NBT: 'nbt', From: 'from', To: 'to', Command: 'command', Condition: n.data.condition ? 'condition' : { entity: 'entity', block: 'position' }[String(n.data.conditionType || 'if score').split(' ')[1]] || 'who', As: 'as', At: 'at', Vehicle: 'vehicle', Value: 'value' };
     for (const f of def.fields) {
@@ -124,13 +129,15 @@ export class GraphView {
     // problems in the written commands belong to the card that wrote them
     for (const [id, el] of this.cards) {
       const list = [...(by.get(id) || [])], node = this.node(id);
-      if (node) for (const [line, from] of this.result.lines) if (from === id) { const text = this.result.script.split('\n')[line]; if (!text || /^#|^\[sign\]/.test(text)) continue; const bad = this.game.commands.check(text.replace(/^(\[[^\]]*\])+\s*/, ''), this.v).problems.find((p) => p.severity === 'error'); if (bad && !list.length) list.push(bad.message); }
+      if (node) for (const [line, from] of this.result.lines) if (from === id) { const text = this.result.script.split('\n')[line]; if (!text || /^#|^\[sign\]/.test(text)) continue; const bad = this.game.commands.check(replaceRefs(text.replace(/^(\[[^\]]*\])+\s*/, ''), () => '~ ~ ~'), this.v).problems.find((p) => p.severity === 'error'); if (bad && !list.length) list.push(bad.message); }
       const flag = el.querySelector('.flag'); flag.hidden = !list.length; flag.title = list.join('\n'); el.classList.toggle('bad', list.length > 0);
       let note = el.querySelector('.why'); const hint = soft.get(id)?.[0]; if (list.length || hint) { if (!note) el.append((note = h('p', { class: 'why' }))); note.textContent = list[0] || hint; note.classList.toggle('soft', !list.length); } else note?.remove();
     }
   }
   focusLine(line) { const id = this.result?.lines.get(line); if (id === undefined) return; this.sel = new Set([id]); this.marks(); const n = this.node(id), r = this.board.getBoundingClientRect(); this.pan = [r.width / 2 - (n.x + 120) * this.zoom, r.height / 2 - (n.y + 60) * this.zoom]; this.move(); }
-  marks() { for (const [id, el] of this.cards) el.classList.toggle('sel', this.sel.has(id)); }
+  /** Lights the cards whose commands have just run in the game preview. */
+  glow(lines) { const on = new Set(); if (lines) for (const l of lines) { const id = this.result?.lines.get(l); if (id !== undefined) on.add(id); } for (const [id, el] of this.cards) el.classList.toggle('run', on.has(id)); }
+  marks() { for (const [id, el] of this.cards) el.classList.toggle('sel', this.sel.has(id)); this.trace(); }
 
   // ------------------------------------------------------------------------------------ wires
   pinAt(id, dir, name) {
@@ -148,12 +155,18 @@ export class GraphView {
       g.append(s('title', {}, 'Click to disconnect'));
       return g;
     }).filter(Boolean));
+    // events call each other from their commands. These lines follow what is written there
+    this.called ??= calls(this.graph); if (!this.called.length) return; const name = (id) => this.node(id).data.title;
+    this.svg.prepend(...this.called.map((c) => { const a = this.pinAt(c.from, 'out', 'Calls'), b = this.pinAt(c.to, 'in', 'Called'); return a && b ? s('g', { class: `wire p-call${c.asked ? ' asked' : ''}`, 'data-from': c.from, 'data-to': c.to }, s('path', { d: this.curve(a, b) })) : ''; }).filter(Boolean)); this.trace();
   }
 
+  /** Brings out the calls of the chosen cards among all the others. */
+  trace() { const on = this.sel.size > 0; for (const g of this.svg.querySelectorAll('.p-call')) { const its = this.sel.has(Number(g.dataset.from)) || this.sel.has(Number(g.dataset.to)); g.classList.toggle('its', on && its); g.classList.toggle('dim', on && !its); } }
+
   // ------------------------------------------------------------------------------------ moving around
-  move() { this.world.style.transform = `translate(${this.pan[0]}px,${this.pan[1]}px) scale(${this.zoom})`; this.board.style.setProperty('--gx', `${this.pan[0]}px`); this.board.style.setProperty('--gy', `${this.pan[1]}px`); this.board.style.setProperty('--gs', `${24 * this.zoom}px`); }
+  move() { this.world.style.transform = `translate(${this.pan[0]}px,${this.pan[1]}px) scale(${this.zoom})`; this.board.style.setProperty('--gx', `${this.pan[0]}px`); this.board.style.setProperty('--gy', `${this.pan[1]}px`); this.board.style.setProperty('--gs', `${24 * this.zoom}px`); const far = this.zoom < 0.45; if (far) for (const el of this.cards.values()) { const t = el.querySelector('h3'); t.style.setProperty('--n', String(Math.max(5, t.textContent.length))); } this.board.classList.toggle('far', far); }
   toWorld(e) { const r = this.board.getBoundingClientRect(); return [(e.clientX - r.left - this.pan[0]) / this.zoom, (e.clientY - r.top - this.pan[1]) / this.zoom]; }
-  zoomBy(k, at) { const r = this.board.getBoundingClientRect(), [x, y] = at || [r.width / 2, r.height / 2], z = Math.max(0.25, Math.min(1.8, this.zoom * k)); this.pan = [x - ((x - this.pan[0]) * z) / this.zoom, y - ((y - this.pan[1]) * z) / this.zoom]; this.zoom = z; this.move(); }
+  zoomBy(k, at) { const r = this.board.getBoundingClientRect(), [x, y] = at || [r.width / 2, r.height / 2], z = Math.max(0.12, Math.min(1.8, this.zoom * k)); this.pan = [x - ((x - this.pan[0]) * z) / this.zoom, y - ((y - this.pan[1]) * z) / this.zoom]; this.zoom = z; this.move(); }
   fit() {
     if (!this.graph.nodes.length) return; const r = this.board.getBoundingClientRect(); if (!r.width) return;
     const b = this.graph.nodes.map((n) => { const c = this.cards.get(n.id); return [n.x, n.y, n.x + (c?.offsetWidth || 250), n.y + (c?.offsetHeight || 120)]; });
@@ -161,7 +174,7 @@ export class GraphView {
     if (r.width < 600) {                                // a phone cannot show it all at a size one can read: start at the first card
       const [a, b0] = [...b].sort((p, q) => p[1] - q[1] || p[0] - q[0])[0]; this.zoom = Math.max(0.8, Math.min(1, (r.width - 40) / (x1 - x0))); this.pan = [20 - a * this.zoom, 56 - b0 * this.zoom]; return this.move();
     }
-    this.zoom = Math.max(0.25, Math.min(1, (r.width - 110) / (x1 - x0), (r.height - 110) / (y1 - y0))); this.pan = [(r.width - (x1 - x0) * this.zoom) / 2 - x0 * this.zoom, 60 + (r.height - 110 - (y1 - y0) * this.zoom) / 2 - y0 * this.zoom]; this.move();
+    this.zoom = Math.max(0.12, Math.min(1, (r.width - 110) / (x1 - x0), (r.height - 110) / (y1 - y0))); this.pan = [(r.width - (x1 - x0) * this.zoom) / 2 - x0 * this.zoom, 60 + (r.height - 110 - (y1 - y0) * this.zoom) / 2 - y0 * this.zoom]; this.move();
   }
   /** Lines of commands left to right, the values they use underneath. */
   tidy() { if (this.graph.nodes.length) this.edit(() => { this.arrange(); this.rebuild(); }); this.fit(); }

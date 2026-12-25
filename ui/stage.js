@@ -7,11 +7,11 @@ import { stock, blockMesh, itemMesh, entityMesh, gridMesh, times } from './viewe
 import { GameFont, css } from './font.js';
 
 const D = Math.PI / 180, STRIDE = 9.43 / 4;
-const turnY = (d) => { const c = Math.cos(d * D), s = Math.sin(d * D); return [c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1]; };
-const turnX = (d) => { const c = Math.cos(d * D), s = Math.sin(d * D); return [1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 0, 0, 0, 1]; };
+export const turnY = (d) => { const c = Math.cos(d * D), s = Math.sin(d * D); return [c, 0, -s, 0, 0, 1, 0, 0, s, 0, c, 0, 0, 0, 0, 1]; };
+export const turnX = (d) => { const c = Math.cos(d * D), s = Math.sin(d * D); return [1, 0, 0, 0, 0, c, s, 0, 0, -s, c, 0, 0, 0, 0, 1]; };
 const turnZ = (d) => { const c = Math.cos(d * D), s = Math.sin(d * D); return [c, s, 0, 0, -s, c, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]; };
-const shift = (x, y, z) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1], grow = (s, y = s, z = s) => [s, 0, 0, 0, 0, y, 0, 0, 0, 0, z, 0, 0, 0, 0, 1];
-const all = (...m) => m.reduce((a, b) => times(a, b)), hex = (c) => `#${(c & 0xffffff).toString(16).padStart(6, '0')}`;
+export const shift = (x, y, z) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, y, z, 1], grow = (s, y = s, z = s) => [s, 0, 0, 0, 0, y, 0, 0, 0, 0, z, 0, 0, 0, 0, 1];
+export const all = (...m) => m.reduce((a, b) => times(a, b)), hex = (c) => `#${(c & 0xffffff).toString(16).padStart(6, '0')}`;
 /** How items sit in a hand: held by the handle, flat, or as a block. From the game's item models. */
 const HOLD = { handle: all(shift(0, 0.25, 0.03125), turnX(0), turnY(-90), turnZ(55), grow(0.85), shift(-0.5, -0.5, -0.5)), flat: all(shift(0, 0.1875, 0.0625), grow(0.55), shift(-0.5, -0.5, -0.5)), block: all(shift(0, 0.15625, 0), turnX(75), turnY(45), grow(0.375), shift(-0.5, -0.5, -0.5)) };
 
@@ -30,8 +30,10 @@ export const limits = async () => (sheet ??= await loadFile('3d/motion.json'));
 export class Film {
   /** @param o.scene what core/book gives  @param o.canvas where words go  @param o.value what the reader chose  @param o.states block → its states, the usual one first */
   constructor(viewer, { scene, canvas, value, states }) { Object.assign(this, { viewer, scene, canvas, value, states, whole: new Map(), t: 0, playing: true, made: new Map(), grids: new Map(), drawn: '' }); }
+  /** Models, letters and mob shapes, which every film needs. */
+  async tools() { const [S, , F, E] = await Promise.all([stock(), limits(), (font ??= GameFont.load().catch((e) => { font = null; throw e; })), loadFile('3d/entities.json')]); Object.assign(this, { S, F, shapes: E.shapes, entities: E.entities }); }
   async load() {
-    const [S, , F, E] = await Promise.all([stock(), limits(), (font ??= GameFont.load().catch((e) => { font = null; throw e; })), loadFile('3d/entities.json')]); Object.assign(this, { S, F, shapes: E.shapes, entities: E.entities });
+    await this.tools(); const { S } = this;
     const want = new Set(), kinds = new Set(), lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9], see = (x, y, z) => [x, y, z].forEach((v, i) => { lo[i] = Math.min(lo[i], v); hi[i] = Math.max(hi[i], v); }), end = this.scene.loop || 80;
     for (let t = 0; t < end; t += 3) { const s = this.at(t); if (s.face) want.add('mob elder_guardian'); for (const th of s.things) { want.add(this.key(th)); if (th.is === 'mob' && th.hold) want.add(`item ${th.hold}`); if (th.is === 'mob') want.add(`pose ${th.id}`); const h = th.is === 'mob' ? 1.7 * (th.scale || 1) : 0.6; if (!th.far) { see(th.x - 0.4, th.y, th.z - 0.4); see(th.x + 0.4, th.y + h, th.z + 0.4); } } for (const [k, b] of s.grid) { kinds.add(b); const [x, y, z] = k.split(',').map(Number); see(x - 0.5, y, z - 0.5); see(x + 0.5, y + 1, z + 0.5); } for (const p of s.puffs) want.add(`puff ${p.id}`); for (const l of s.labels) see(l.x, l.y + 0.3, l.z); }
     if (lo[0] > hi[0]) { see(-1, 0, -1); see(1, 2, 1); }
@@ -65,7 +67,7 @@ export class Film {
     return (o.wait = (async () => {
       if (kind === 'puff') return loadTrack(id); if (kind === 'pose') return loadPose(id).catch(() => null);
       let mesh; if (kind === 'block') { mesh = await blockMesh(...this.full(id)); } else if (kind === 'item') mesh = await itemMesh(id); else mesh = await entityMesh(id.replace('#baby', ''), { baby: id.endsWith('#baby') });
-      if (!mesh || this.gone) return; for (const t of mesh.moving) this.moves(t); o.parts = this.viewer.upload(mesh, this.S, kind === 'mob' ? gl.DYNAMIC_DRAW : undefined); if (kind === 'mob') o.rest = o.parts.map((p) => p.v.slice());
+      if (!mesh || this.gone || this.made.get(key) !== o) return; for (const t of mesh.moving) this.moves(t); o.parts = this.viewer.upload(mesh, this.S, kind === 'mob' ? gl.DYNAMIC_DRAW : undefined); if (kind === 'mob') o.rest = o.parts.map((p) => p.v.slice());
     })().catch((e) => { console.error(key, e); }));
   }
   /** Fire and water keep moving. */
@@ -93,6 +95,7 @@ export class Film {
     const bg = s.sky ? `linear-gradient(${hex(s.sky[0])}, ${hex(s.sky[1])})` : ''; if (bg !== this.bg) v.canvas.style.background = this.bg = bg;
     const draw = (made, at, th) => { if (!made?.parts) return; const l = th.glow ? 1 : L, a = th.alpha ?? 1, c = th.tint ?? 0xffffff, tint = [((c >> 16) & 255) / 255 * l, ((c >> 8) & 255) / 255 * l, (c & 255) / 255 * l, a], over = th.hurt ? [1, 0, 0, 0.32] : th.white ? [1, 1, 1, th.white] : [0, 0, 0, 0]; v.place(at, tint, over); for (const p of made.parts) v.stamp(p, a < 1); };
     if (s.grid.size) { const g = this.gridOf(s); v.place(undefined, [L, L, L, 1]); for (const p of g.parts) if (!p.blend) v.stamp(p); if (g.parts.some((p) => p.blend)) late.push(() => { v.place(undefined, [L, L, L, 1]); for (const p of g.parts) if (p.blend) v.stamp(p, true); }); }
+    this.more?.(s, late, eye);
     for (const th of s.things) {
       const made = this.made.get(this.key(th)); if (!made) { this.get(this.key(th)).then(() => v.draw()); continue; }
       const k = th.scale || 1, mid = th.pivot ?? 0; let at = shift(th.x, th.y, th.z); if (th.yaw) at = times(at, turnY(-th.yaw)); if (th.tilt || th.roll) at = all(at, shift(0, mid, 0), turnX(th.tilt || 0), turnZ(th.roll || 0), shift(0, -mid, 0)); if (k !== 1 || th.squash) at = times(at, grow(k * (th.squash ? 1 / Math.sqrt(th.squash) : 1), k * (th.squash || 1), k * (th.squash ? 1 / Math.sqrt(th.squash) : 1)));
@@ -116,7 +119,7 @@ export class Film {
     };
     for (const p of s.puffs) {
       const takes = tracks.get(p.id)?.now; if (!takes) { this.get(`puff ${p.id}`); continue; } const take = takes[p.seed % takes.length], w = p.plain ? 0 : (p.seed * 2.399) % 6.283, c = Math.cos(w), n = Math.sin(w);
-      for (const k of take) { const a = p.age - k.t; if (a < 0 || a >= k.n) continue; const i = Math.floor(a), j = Math.min(k.n - 1, i + 1), f = a - i, at = (g) => g(i) + (g(j) - g(i)) * f, x = at(k.x) * p.scale, y = at(k.y), z = at(k.z) * p.scale; if (p.raw && y < -0.15) continue; card([p.x + x * c + z * n, p.y + y, p.z - x * n + z * c], at(k.s) * p.scale, at(k.r), k.p(i), k.c(i), at(k.a), p.age, k.uv, k.q?.(i), p.plain ? null : [c, n]); }
+      for (const k of take) { const a = p.age - k.t; if (a < 0 || a >= k.n) continue; const i = Math.floor(a), j = Math.min(k.n - 1, i + 1), f = a - i, at = (g) => g(i) + (g(j) - g(i)) * f, x = at(k.x) * p.scale, y = at(k.y), z = at(k.z) * p.scale; if (p.raw && y < -0.15) continue; card([p.x + x * c + z * n, p.y + y, p.z - x * n + z * c], at(k.s) * p.scale, at(k.r), k.p(i), p.tint ?? k.c(i), at(k.a), p.age, k.uv, k.q?.(i), p.plain ? null : [c, n]); }
     }
     const N = sheet.names, white = spot(N.white), WU = [white[2] / SW, white[3] / SH, white[2] / SW, white[1] / SH, white[0] / SW, white[1] / SH, white[0] / SW, white[3] / SH];
     const stroke = (a, b, w, rgb, al) => { const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], e = [eye[0] - a[0], eye[1] - a[1], eye[2] - a[2]], n = [d[1] * e[2] - d[2] * e[1], d[2] * e[0] - d[0] * e[2], d[0] * e[1] - d[1] * e[0]], l = (Math.hypot(...n) || 1) / (w / 2), q = n.map((x) => x / l); add([a[0] + q[0], a[1] + q[1], a[2] + q[2], b[0] + q[0], b[1] + q[1], b[2] + q[2], b[0] - q[0], b[1] - q[1], b[2] - q[2], a[0] - q[0], a[1] - q[1], a[2] - q[2]], WU, rgb, al); };

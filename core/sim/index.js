@@ -11,5 +11,5 @@ export function stage(script, game, tables, v, { facing = 'north', wrap = 32, do
   const bad = new Map(); for (const p of checkScript(doc, game, v, { colours: false, names: namesIn(script) })) if (breaks(p) && !bad.has(p.line)) bad.set(p.line, p.message);
   return { doc, layout: layout(doc, v, { facing, wrap }), v, bad, ...dialect(game, tables, v) };
 }
-export function enter(world, st) { const lines = new Map(); for (const [line, m] of st.bad) lines.set(line, m); world.load(st); world.broken = [...lines].map(([line, message]) => ({ line, message })); return world; }
+export const enter = (world, st) => world.load(st);
 export { World };

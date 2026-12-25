@@ -1,7 +1,9 @@
 // Ready-made builds. `from` and `to` are the versions the text works in as written; the tests check it.
 // One with a `graph` instead of text is a file in data/examples, drawn as cards.
 export const EXAMPLES = [
-  { name: 'The Hollow King', from: '1.21.5', about: 'A boss fight in three phases, with guards, a boss bar and a reward. 150 cards on the graph.', graph: 'examples/hollow-king.json' },
+  { name: 'Buckshot Roulette', from: '1.20.2', about: 'A whole game for two at one table: shotgun, items, score. 37 cards on the graph, one for every event. Play it right here.', by: 'buckshotmc by KenzoNight, table model by xXgidroXx (BDL BY-NC)', graph: 'examples/buckshot-roulette.json', wrap: 24, play: true,
+    guide: { tag: 'br26.origin', at: [[0.5, 0, -2.9, 0, 24], [0.5, 0, 3.7, 180, 24]], say: 'Click JOIN, press Q to be the other player and JOIN there too. Then READY on both sides, and START.' } },
+  { name: 'The Hollow King', from: '1.21.5', about: 'A boss fight in three phases, with guards, a boss bar and a reward. 150 cards on the graph.', graph: 'examples/hollow-king.json', play: true },
   { name: 'Random button', from: '1.20.2', about: 'One button, five possible outcomes.', text: `# In chat
 scoreboard objectives add rnd dummy
 

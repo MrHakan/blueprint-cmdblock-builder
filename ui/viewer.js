@@ -172,6 +172,8 @@ export class Viewer {
     this.drop(this.parts); this.mesh = mesh; this.parts = []; this.moving = mesh ? [...mesh.moving].map((t) => ({ t, at: spot(S.raw, t), f: S.raw.frames[t], last: -1 })) : [];
     if (mesh) this.parts = this.upload(mesh, S); this.draw(); return Promise.all(this.parts.map((p) => p.tex.ready));
   }
+  /** Gives the pictures back to the graphics card. They are loaded again when something needs them. */
+  free() { for (const t of this.textures.values()) this.gl.deleteTexture(t.id); this.textures.clear(); }
   drop(parts) { const gl = this.gl; for (const p of parts) { gl.deleteVertexArray(p.vao); gl.deleteBuffer(p.buf); gl.deleteBuffer(p.idx); } }
   /** Puts a mesh on the graphics card. See-through parts come last. */
   upload(mesh, S, usage) {

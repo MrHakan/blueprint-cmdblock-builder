@@ -19,6 +19,7 @@
     <div class="views" role="tablist" aria-label="View">
       <button role="tab" data-view-tab="script" aria-selected="true">Script</button>
       <button role="tab" data-view-tab="graph" aria-selected="false">Graph</button>
+      <button role="tab" data-view-tab="play" aria-selected="false">Play</button>
       <button role="tab" data-view-tab="screen" aria-selected="false">Screen</button>
       <button role="tab" data-view-tab="codex" aria-selected="false">Codex</button>
       <button role="tab" data-view-tab="learn" aria-selected="false">Learn</button>
@@ -49,7 +50,10 @@
       <div data-view-panel="tools" class="panel" hidden><div id="tools" class="tools"></div></div>
       <div id="problems" class="problems" hidden></div>
     </section>
-    <section id="drawing" class="drawing" aria-label="Drawing"></section>
+    <section id="drawing" class="drawing" aria-label="Drawing and game preview">
+      <div id="play" class="play" hidden></div>
+      <div id="sight" class="seg sight" role="group" aria-label="What to show here"><button data-sight="drawing" aria-pressed="true">Drawing</button><button data-sight="game" aria-pressed="false">Game</button></div>
+    </section>
     <section id="output" class="output" aria-label="Export"></section>
   </main>
   <div id="loading" class="loading"><p>Loading 96 versions of Minecraft…</p></div>
