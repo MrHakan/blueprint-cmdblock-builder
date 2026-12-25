@@ -48,9 +48,9 @@ const W = 380, H = 420, place = {
 };
 for (let i = 1; i <= 11; i++) place[`spawn${i}`] = [(i - 1) % 6 + 1, i > 6 ? 6 : 5];
 const nodes = [], add = (title, when, note, commands) => { const [cx, cy] = place[title]; nodes.push({ id: nodes.length + 1, type: 'event', x: cx * W, y: cy * H, data: { title, when, note, commands: commands.join('\n'), home: '26.2' } }); };
-add('arena', 'once', 'Scores, the floor and the middle of the table. Runs once, when the blocks are placed', arena);
+add('arena', 'once', 'buckshotmc by KenzoNight. Scores, the floor and the middle of the table. Runs once, when the blocks are placed', arena);
 add('animations', 'called', 'Every frame of the shots and items, kept in storage', [...animations, 'data merge block {scene} {auto:1b}']);
-add('scene', 'called', 'The table, the shotgun, the room and the buttons. Table and shotgun: xXgidroXx, block-display.com/bd/31623', [...scene, last]);
+add('scene', 'called', 'The table, the shotgun, the room and the buttons. Table and shotgun by xXgidroXx, https://block-display.com/bd/31623, BDL BY-NC', [...scene, last]);
 for (const [name, m] of Object.entries(mods)) {
   let list = m.commands.map(byName);
   // the site puts "switch yourself off" in front of an event that never does so itself; these already do
