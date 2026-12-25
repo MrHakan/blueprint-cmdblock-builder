@@ -127,6 +127,8 @@ const LEVEL = { error: 0, warning: 1 };
 /** Does this problem mean the build does not do its job in that version? Some of those the game itself
  *  lets pass, such as a colour it does not know yet, so they are only warnings while you write. */
 export const breaks = (p) => p.severity === 'error' || p.code === 'version' || p.code === 'text';
+/** A command as it is checked: a section's name reads like the position it stands for, and is as long. */
+export const asChecked = (src) => replaceRefs(src, (n) => `~${'0'.repeat(Math.max(0, n.length - 3))} ~ ~`);
 /** Problems and colours for every line, in one version. */
 export function checkScript(doc, game, v, { colours = true, names } = {}) {
   const problems = doc.problems.map((p) => ({ ...p }));
@@ -134,8 +136,7 @@ export function checkScript(doc, game, v, { colours = true, names } = {}) {
   const titles = new Set(doc.sections.map((s) => s.title).filter(Boolean));
   for (const info of doc.lines) {
     if (!info.item) continue;
-    // a section's name reads like the position it stands for, and is as long
-    const src = info.item.source, refs = refsIn(src), res = game.commands.check(refs.length ? replaceRefs(src, (n) => `~${'0'.repeat(Math.max(0, n.length - 3))} ~ ~`) : src, v, names);
+    const src = info.item.source, refs = refsIn(src), res = game.commands.check(refs.length ? asChecked(src) : src, v, names);
     for (const r of refs) {
       const at = [info.line, r.start + info.item.col, r.end + info.item.col];
       if (!titles.has(r.name)) put(...at, `No section is called ${r.name}`);

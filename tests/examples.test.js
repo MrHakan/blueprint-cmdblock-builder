@@ -20,7 +20,6 @@ test('every example works in exactly the versions it claims', async () => {
     assert.ok(!works[to + 1], `${x.name} still works in ${game.timeline.list[to + 1]?.id}`);
   }
 });
-test('the big example has no loose ends', async () => {
-  const x = EXAMPLES.find((e) => e.graph), r = compile(readGraph(await loadFile(x.graph)), game.timeline.latest, game, tables);
-  assert.deepEqual(r.issues, []); assert.equal(parseScript(r.script).problems.length, 0);
+test('the big examples have no loose ends', async () => {
+  for (const x of EXAMPLES.filter((e) => e.graph)) { const r = compile(readGraph(await loadFile(x.graph)), game.timeline.latest, game, tables); assert.deepEqual(r.issues, [], x.name); assert.equal(parseScript(r.script).problems.length, 0, x.name); }
 });

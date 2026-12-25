@@ -14,13 +14,15 @@ export class ScriptEditor {
     this.area = h('textarea', { class: 'ed-text', spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off', 'aria-label': 'Script', wrap: 'soft',
       placeholder: 'say Hello from chat\n\n# Setup\nscoreboard objectives add points dummy\n\n# Controller\neffect give @a speed 2 0 true\n\n# Manual\n[button] give @p diamond' });
     this.scroll = root.appendChild(h('div', { class: 'ed-scroll' }, h('div', { class: 'ed-in' }, this.paint, this.area)));
-    this.cache = [];
+    this.cache = []; this.lit = new Set();
     this.area.addEventListener('input', () => { this.changed(); this.complete(); });
     this.area.addEventListener('keydown', (e) => this.key(e));
     this.area.addEventListener('blur', () => setTimeout(() => this.suggest.hide(), 120));
     this.area.addEventListener('click', () => { this.suggest.hide(); this.caretMoved(); });
     document.addEventListener('selectionchange', () => { if (document.activeElement === this.area) this.caretMoved(); });
-    new ResizeObserver(() => this.fit()).observe(this.scroll);
+    new ResizeObserver(() => { if (!this.draw()) this.fit(); }).observe(this.scroll);
+    // a long script is coloured where one looks. Elsewhere the lines are there as plain text, which wraps the same
+    this.eye = new IntersectionObserver((list) => { for (const { target: el, isIntersecting: on } of list) if (el.isConnected && el.lit !== on) { el.lit = on; on ? this.lit.add(el) : this.lit.delete(el); this.fill(el); } else if (!el.isConnected) this.lit.delete(el); }, { root: this.scroll, rootMargin: '600px 0px' });
   }
 
   get value() { return this.area.value; }
@@ -31,7 +33,7 @@ export class ScriptEditor {
     if (keep) { this.area.focus(); if (document.activeElement === this.area) { this.area.select(); if (document.execCommand('insertText', false, text)) return; } }
     this.area.value = text; this.changed(true);
   }
-  setVersion(game, v) { this.game = game; this.v = v; this.cache = []; this.render(); }
+  setVersion(game, v, text = this.area.value) { this.game = game; this.v = v; this.cache = []; if (text !== this.area.value) this.area.value = text; this.render(); }
 
   changed(quiet) { this.render(); if (!quiet) this.onChange(this.area.value); else this.onChange(this.area.value, true); }
 
@@ -42,25 +44,38 @@ export class ScriptEditor {
     this.problems = checkScript(this.doc, this.game, this.v, { names: this.names });
     const byLine = new Map();
     for (const p of this.problems) { if (!byLine.has(p.line)) byLine.set(p.line, []); byLine.get(p.line).push(p); }
+    this.byLine = byLine; this.stale = true; this.draw();
+  }
+  /** Paints the lines again if they changed and can be seen. @returns whether it did */
+  draw() {
+    if (!this.stale || !this.scroll.clientHeight) return false; this.stale = false;
+    const { byLine } = this, long = this.doc.lines.length > 400, gone = (el) => { if (this.long) { this.eye.unobserve(el); this.lit.delete(el); } }; if (!!this.long !== long) { for (const el of this.paint.children) gone(el); this.paint.replaceChildren(); this.cache = []; this.long = long; }
+    let el = this.paint.firstElementChild;
     this.doc.lines.forEach((info, i) => {
       const mine = byLine.get(i) || [], it = info.item;
       const gutter = it ? (info.kind === 'chat' ? 'chat' : this.v.chains ? `${it.type}${it.conditional ? 'C' : ''}` : 'I') : info.role === 'sign' ? 'sign' : '';
-      const key = JSON.stringify([info.raw, info.role, info.kind, gutter, i, info.colours, info.tokens, mine.map((p) => [p.start, p.end, p.severity])]);
-      let el = this.paint.children[i];
-      if (el && this.cache[i] === key) return;
-      this.cache[i] = key;
-      const fresh = this.line(info, mine, gutter, i + 1);
-      if (el) el.replaceWith(fresh); else this.paint.append(fresh);
+      const key = long ? `${info.role} ${info.kind} ${gutter} ${i} ${mine.map((p) => `${p.start}-${p.end}-${p.severity}`)} ${info.raw}` : JSON.stringify([info.raw, info.role, info.kind, gutter, i, info.colours, info.tokens, mine.map((p) => [p.start, p.end, p.severity])]);
+      const next = el?.nextElementSibling;
+      if (!el || (long ? el.key : this.cache[i]) !== key) {
+        const fresh = this.line(info, mine, gutter, i, !long); if (long) { fresh.key = key; this.eye.observe(fresh); } else this.cache[i] = key;
+        if (el) { gone(el); el.replaceWith(fresh); } else this.paint.append(fresh);
+      } else if (el.lit) this.fill(el);
+      el = next;
     });
-    while (this.paint.children.length > this.doc.lines.length) this.paint.lastChild.remove();
-    this.cache.length = this.doc.lines.length;
-    this.fit(); this.mark();
+    while (this.paint.children.length > this.doc.lines.length) { gone(this.paint.lastChild); this.paint.lastChild.remove(); }
+    this.cache.length = long ? 0 : this.doc.lines.length;
+    this.fit(); this.mark(); return true;
   }
 
-  line(info, problems, gutter, n) {
-    const el = h('div', { class: `ln ${info.role}${info.kind ? ` k-${info.kind}` : ''}${problems.some((p) => p.severity === 'error') ? ' bad' : ''}` });
+  line(info, problems, gutter, i, lit) {
+    const el = h('div', { class: `ln ${info.role}${info.kind ? ` k-${info.kind}` : ''}${problems.some((p) => p.severity === 'error') ? ' bad' : ''}` }); el.i = i; el.gutter = gutter; el.lit = lit;
+    return this.fill(el);
+  }
+  fill(el) {
+    const n = el.i + 1, { gutter } = el, info = this.doc.lines[el.i], problems = this.byLine.get(el.i) || []; if (!info) return el; el.replaceChildren();
     const label = gutter && gutter !== 'sign' ? h('i', { class: `cb ${gutter}` }) : null;
     el.append(h('span', { class: 'gut' }, n ? h('b', {}, String(n)) : null, label));
+    if (!el.lit) { el.append(info.raw || '\u200b'); return el; }
     const cuts = new Set([0, info.raw.length]);
     const spans = [...(info.tokens || []), ...(info.colours || [])];
     for (const [, s, e] of spans) { cuts.add(Math.min(s, info.raw.length)); cuts.add(Math.min(e, info.raw.length)); }
@@ -96,6 +111,7 @@ export class ScriptEditor {
   }
 
   goto(line, start, end = start) {
+    this.draw();
     const lines = this.area.value.split('\n'), from = lines.slice(0, line).reduce((n, l) => n + l.length + 1, 0);
     this.area.focus({ preventScroll: true });
     this.area.setSelectionRange(from + Math.min(start, lines[line]?.length ?? 0), from + Math.min(end, lines[line]?.length ?? 0));

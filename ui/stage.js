@@ -25,6 +25,19 @@ function unpack(t) {
 }
 const loadTrack = (id) => once(tracks, id, async () => { const takes = (await loadFile(`3d/motion/${id}.json`)).map((k) => k.map(unpack)); return (tracks.get(id).now = takes); });
 const loadPose = (id) => once(poses, id, async () => { const p = await loadFile(`3d/pose/${id}.json`); return (poses.get(id).now = p); });
+/** Mobs whose steps were recorded, and those that walk like one of them, only larger or smaller. */
+export const POSED = new Set('bee cat chicken cow creeper enderman fox horse husk iron_golem phantom pig pillager player sheep skeleton spider villager wandering_trader warden witch wolf zombie zombified_piglin'.split(' '));
+export const LIKE = { wither_skeleton: ['skeleton', 1.2], stray: ['skeleton', 1], drowned: ['zombie', 1], cave_spider: ['spider', 0.7], evoker: ['pillager', 1], vindicator: ['pillager', 1], mannequin: ['player', 1], mooshroom: ['cow', 1], ocelot: ['cat', 1.25], skeleton_horse: ['horse', 0.909], zombie_horse: ['horse', 0.909] };
+/** For every corner of one mob the corner of the other that is in the same place, face by face: their faces come in another order. */
+export function sameCorners(mine, theirs, k) {
+  const at = (v, i) => [v[i * 5], v[i * 5 + 1], v[i * 5 + 2]], far = (a, b) => Math.max(...a.map((n, c) => Math.abs(n - b[c] * k)));
+  return mine.map(({ v }) => { const out = []; for (let q = 0; q < v.length / 5; q += 4) { let best = null; theirs.forEach((t, layer) => { for (let r = 0; r < t.v.length / 5; r += 4) { const to = [0, 1, 2, 3].map((i) => [0, 1, 2, 3].map((j) => [far(at(v, q + i), at(t.v, r + j)), r + j]).sort((a, b) => a[0] - b[0])[0]), off = Math.max(...to.map((x) => x[0])); if (off < 20 && new Set(to.map((x) => x[1])).size === 4 && (!best || off < best.off)) best = { off, to: to.map((x) => [layer, x[1]]) }; } }); if (!best) return null; out.push(...best.to); } return out; });
+}
+const poseOf = (id, E) => (POSED.has(id) ? loadPose(id) : !LIKE[id] ? Promise.resolve(null) : once(poses, id, async () => {
+  const [from, k] = LIKE[id], P = await loadPose(from), mine = E[id].m, theirs = E[from].m, same = sameCorners(mine, theirs, k), out = {};
+  for (const [name, frames] of Object.entries(P)) out[name] = !Array.isArray(frames) ? frames : frames.map((f) => same.map((to, l) => to && to.flatMap(([m, j], i) => [0, 1, 2].map((c) => f[m][j * 3 + c] * k + mine[l].v[i * 5 + c] - theirs[m].v[j * 5 + c] * k))));
+  return (poses.get(id).now = out);
+}));
 export const limits = async () => (sheet ??= await loadFile('3d/motion.json'));
 
 export class Film {
@@ -65,7 +78,7 @@ export class Film {
   async get(key) {
     if (this.made.has(key)) return this.made.get(key).wait; const o = {}; this.made.set(key, o); const [kind, id] = [key.slice(0, key.indexOf(' ')), key.slice(key.indexOf(' ') + 1)], gl = this.viewer.gl;
     return (o.wait = (async () => {
-      if (kind === 'puff') return loadTrack(id); if (kind === 'pose') return loadPose(id).catch(() => null);
+      if (kind === 'puff') return loadTrack(id); if (kind === 'pose') return poseOf(id, this.entities).catch(() => null);
       let mesh; if (kind === 'block') { mesh = await blockMesh(...this.full(id)); } else if (kind === 'item') mesh = await itemMesh(id); else mesh = await entityMesh(id.replace('#baby', ''), { baby: id.endsWith('#baby') });
       if (!mesh || this.gone || this.made.get(key) !== o) return; for (const t of mesh.moving) this.moves(t); o.parts = this.viewer.upload(mesh, this.S, kind === 'mob' ? gl.DYNAMIC_DRAW : undefined); if (kind === 'mob') o.rest = o.parts.map((p) => p.v.slice());
     })().catch((e) => { console.error(key, e); }));

@@ -3,7 +3,7 @@ import { h, clear, icon, toast } from './dom.js';
 import { KINDS, textOf } from '../core/screen.js';
 import { css } from './font.js';
 import { NODES, GROUPS, defaults, canLink, pinType, compile, calls } from '../core/graph.js';
-import { replaceRefs } from '../core/script.js';
+import { asChecked } from '../core/script.js';
 
 /** Pins keep the names old files use; people see these. */
 const PINS = { Command: 'as text', Output: 'as text', Exec: 'Then', True: 'Yes', False: 'No', 'Loop Body': 'Each time', Completed: 'Afterwards', 'Then 0': 'First', 'Then 1': 'Second', 'Then 2': 'Third', 'Then 3': 'Fourth' };
@@ -30,7 +30,7 @@ export class GraphView {
   }
 
   // ------------------------------------------------------------------------------------ state
-  setVersion(v) { this.v = v; this.palette(); this.rebuild(); }
+  setVersion(v) { this.v = v; this.palette(); this.rebuild(true); }
   load(graph, { fit = true } = {}) { this.graph = graph; this.sel.clear(); this.undo = []; this.redo = []; this.rebuild(); if (fit) requestAnimationFrame(() => this.fit()); }
   snapshot() { return JSON.stringify(this.graph); }
   /** Run a change so it can be undone, then recompile. */
@@ -73,7 +73,10 @@ export class GraphView {
   starter() { this.edit(() => { const a = this.add('manual', 60, 80), b = this.add('give', 380, 80); this.link(a.id, 'Exec', b.id, 'Exec'); this.rebuild(); }); this.fit(); }
 
   // ------------------------------------------------------------------------------------ cards
-  rebuild() { this.called = null; this.layer.replaceChildren(); this.cards.clear(); for (const n of this.graph.nodes) this.card(n); this.empty.hidden = this.graph.nodes.length > 0; if (this.v) { this.result = compile(this.graph, this.v, this.game, this.tables); this.paintIssues(); } this.wires(); }
+  /** @param same only the version is another one. An event has the same fields in each, so its card can stay */
+  rebuild(same) {
+    this.called = null; const stay = new Map(); if (same === true) for (const n of this.graph.nodes) if (n.type === 'event' && this.cards.has(n.id)) stay.set(n.id, this.cards.get(n.id));
+    for (const [id, el] of this.cards) if (stay.get(id) !== el) el.remove(); this.cards.clear(); for (const n of this.graph.nodes) if (stay.has(n.id)) this.cards.set(n.id, stay.get(n.id)); else this.card(n); this.empty.hidden = this.graph.nodes.length > 0; if (this.v) { this.result = compile(this.graph, this.v, this.game, this.tables); this.paintIssues(); } this.wires(); }
 
   card(n) {
     const def = NODES[n.type], el = h('article', { class: `card g-${def.group} c-${n.type}`, 'data-id': String(n.id), style: { left: `${n.x}px`, top: `${n.y}px` } });
@@ -127,9 +130,9 @@ export class GraphView {
   paintIssues() {
     const by = new Map(), soft = new Map(); for (const i of this.result.issues) { const m = i.soft ? soft : by; m.set(i.node, [...(m.get(i.node) || []), i.message]); }
     // problems in the written commands belong to the card that wrote them
+    const first = new Map(), texts = this.result.script.split('\n'); for (const [line, id] of this.result.lines) { const text = texts[line]; if (first.has(id) || !text || /^#|^\[sign\]/.test(text)) continue; const bad = this.game.commands.check(asChecked(text.replace(/^(\[[^\]]*\])+\s*/, '')), this.v).problems.find((p) => p.severity === 'error'); if (bad) first.set(id, bad.message); }
     for (const [id, el] of this.cards) {
-      const list = [...(by.get(id) || [])], node = this.node(id);
-      if (node) for (const [line, from] of this.result.lines) if (from === id) { const text = this.result.script.split('\n')[line]; if (!text || /^#|^\[sign\]/.test(text)) continue; const bad = this.game.commands.check(replaceRefs(text.replace(/^(\[[^\]]*\])+\s*/, ''), () => '~ ~ ~'), this.v).problems.find((p) => p.severity === 'error'); if (bad && !list.length) list.push(bad.message); }
+      const list = [...(by.get(id) || [])]; if (first.has(id) && !list.length) list.push(first.get(id));
       const flag = el.querySelector('.flag'); flag.hidden = !list.length; flag.title = list.join('\n'); el.classList.toggle('bad', list.length > 0);
       let note = el.querySelector('.why'); const hint = soft.get(id)?.[0]; if (list.length || hint) { if (!note) el.append((note = h('p', { class: 'why' }))); note.textContent = list[0] || hint; note.classList.toggle('soft', !list.length); } else note?.remove();
     }

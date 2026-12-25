@@ -3,8 +3,9 @@ import { h, $, clear, setPictures, debounce, store, toast, dialog, download, cop
 import { loadGame } from '../core/index.js';
 import { loadFile } from '../core/data.js';
 import { loadConversion, convertScript, canConvert } from '../core/convert.js';
-import { parseScript, checkScript, namesIn, breaks } from '../core/script.js';
-import { compile, graphFromScript, readGraph } from '../core/graph.js';
+import { breaks } from '../core/script.js';
+import { weigh as weighAll } from '../core/weigh.js';
+import { graphFromScript, readGraph } from '../core/graph.js';
 import { importOneCommand } from '../core/importer.js';
 import { pack, unpack } from '../core/share.js';
 import { Suggest } from './suggest.js';
@@ -96,50 +97,50 @@ const play = new Play($('#play'), { game, tables, onRun: (lines) => { if (view =
 let sight = 'drawing', small = 'script', anew = false;
 function look(what = sight) {
   sight = what; for (const b of $('#sight').children) b.setAttribute('aria-pressed', String(b.dataset.sight === sight));
-  const on = view === 'play' || (sight === 'game' && (view === 'script' || view === 'graph')); play.size.textContent = view === 'play' ? 'Beside the editor' : 'Full view'; play.size.title = view === 'play' ? 'Put it back next to the script or the graph' : 'Use the whole window'; $('#drawing').classList.toggle('gaming', on); if (on) play.open(); else { play.close(); graph.glow(); }
+  const on = view === 'play' || (sight === 'game' && (view === 'script' || view === 'graph')); play.size.textContent = view === 'play' ? 'Beside the editor' : 'Full view'; play.size.title = view === 'play' ? 'Put it back next to the script or the graph' : 'Use the whole window'; $('#drawing').classList.toggle('gaming', on); if (on) play.open(); else { play.close(); graph.glow(); if (undrawn) paintDrawing(); }
 }
 for (const b of $('#sight').children) b.addEventListener('click', () => look(b.dataset.sight));
 graph.onScreen = (n) => { screen.load(KINDS[n.data.kind] ? n.data.kind : 'title', n.data.el || {}, { node: n.id }); show('screen'); };
 
 // ------------------------------------------------------------------------------------------ painting
 const options = () => ({ facing: project.facing, wrap: project.wrap, quiet: project.quiet, credit: project.credit, egg: project.egg && v.chains ? (v.states && game.reg.has('item', project.egg, v.index) !== true ? 'bat_spawn_egg' : project.egg) : null });
+/** The game goes on first. What is out of sight waits until someone looks at it. */
+let unpainted = false, undrawn = false;
 function paint() {
-  const doc = editor.doc, errors = new Set(editor.problems.filter((p) => p.severity === 'error').map((p) => p.line)).size;
-  const ctx = { doc, v, opt: options(), name: project.name, errors };
-  const r = output.compute(ctx);
-  output.update(ctx);
-  drawing.show(r ? r.layout : { blocks: [], size: { x: 0, y: 0, z: 0 } }, { name: project.name, v, length: r?.length, facing: project.facing, wrap: project.wrap });
   play.update({ script: project.script, v, facing: project.facing, wrap: project.wrap, guide: project.guide, fresh: anew }); anew = false;
-  problems(); status();
+  if (view === 'play') unpainted = true; else if (editor.doc.lines.length > 400) restSoon(); else paintRest(); problems(); status();
+}
+const restSoon = debounce(() => { if (view === 'play') unpainted = true; else paintRest(); }, 90);
+function paintDrawing() { const r = output.result; undrawn = false; drawing.show(r ? r.layout : { blocks: [], size: { x: 0, y: 0, z: 0 } }, { name: project.name, v, length: r?.length, facing: project.facing, wrap: project.wrap }); }
+function paintRest() {
+  unpainted = false; const doc = editor.doc, errors = new Set(editor.problems.filter((p) => p.severity === 'error').map((p) => p.line)).size;
+  const ctx = { doc, v, opt: options(), name: project.name, errors };
+  output.compute(ctx); output.update(ctx);
+  if ($('#drawing').classList.contains('gaming')) undrawn = true; else paintDrawing();
 }
 const paintSoon = debounce(paint, 60);
-/** Try the build in all 96 releases. Lines repeat between versions, so this stays quick.
- *  A graph is written anew for each version, so it is judged by what it becomes there. */
-let compat = null, weighing = 0;
+/** Try the build in all 96 releases. A short one is done here in a moment, a long one goes to a worker, which is sent home afterwards. */
+let compat = null, weighing = 0, worker = null, fired = 0;
 const weigh = debounce(async () => {
-  const mine = ++weighing, drawn = project.drawn && project.graph, own = parseScript(project.script), ownNames = namesIn(project.script);
-  if (!own.sections.length) { ruler.paint(null); compat = null; return problems(); }
-  const out = [], cards = []; let since = performance.now();
-  for (const x of timeline.all()) {
-    const made = drawn ? compile(drawn, x, game, tables) : null;
-    const [doc, names] = made ? [parseScript(made.script), namesIn(made.script)] : [own, ownNames];
-    const bad = checkScript(doc, game, x, { colours: false, names }).filter(breaks);
-    out.push({ problems: bad.length, first: bad[0]?.message }); cards.push(made ? made.issues.filter((i) => !i.soft) : []);
-    // a long script takes a moment the first time; let typing through in between
-    if (performance.now() - since > 14) { await new Promise((r) => setTimeout(r)); if (mine !== weighing) return; since = performance.now(); }
-  }
-  // what a card complains about in every version is about the graph, not about a version
-  const key = (i) => `${i.node} ${i.message}`, always = cards.slice(1).reduce((left, list) => { const has = new Set(list.map(key)); return left.filter((k) => has.has(k)); }, cards[0].map(key));
-  cards.forEach((list, i) => { const real = list.filter((x) => !always.includes(key(x))); out[i].problems += real.length; out[i].first ??= real[0]?.message; });
-  compat = out; ruler.paint(compat); problems();
+  const mine = ++weighing, job = { script: project.script, drawn: project.drawn && project.graph };
+  if (!editor.doc.sections.length) { ruler.paint(null); compat = null; return problems(); }
+  const done = (out) => { if (!out || mine !== weighing) return; compat = out; ruler.paint(compat); problems(); };
+  if (editor.doc.lines.length > 400 && window.Worker) try {
+    clearTimeout(fired); worker ??= new Worker(new URL('./weigh-worker.js', import.meta.url), { type: 'module' });
+    const answer = await new Promise((yes, no) => { worker.onmessage = ({ data }) => { if (data.id === mine) data.error ? no(new Error(data.error)) : yes(data.out); }; worker.onerror = no; worker.postMessage({ id: mine, job }); });
+    fired = setTimeout(() => { worker?.terminate(); worker = null; }, 8000); return done(answer);
+  } catch { worker?.terminate(); worker = null; if (mine !== weighing) return; }
+  let since = performance.now(); done(await weighAll(job, { game, tables }, async () => { if (performance.now() - since > 14) { await new Promise((r) => setTimeout(r)); since = performance.now(); } return mine === weighing; }));
 }, 160);
 function changed() { save(); paintSoon(); weigh(); }
 
 function setVersion(id) {
   project.version = id; v = timeline.get(id);
   ruler.show(v.index); graph.setVersion(v); codex.setVersion(v); screen.setVersion(v); learn.setVersion(v); tools.setVersion(v);
-  if (project.drawn && project.graph) { project.script = graph.result.script; editor.set(project.script); }
-  editor.setVersion(game, v); paint(); save(); weigh(); if (compat) ruler.paint(compat);
+  const other = anew || !weighing; if (project.drawn && project.graph) project.script = graph.result.script;
+  editor.setVersion(game, v, project.script); paint(); save();
+  // where a build works does not depend on the version one is looking at
+  if (other) weigh(); if (compat) ruler.paint(compat);
 }
 
 // ------------------------------------------------------------------------------------------ problems and status
@@ -188,7 +189,7 @@ function show(name, sub) {
   view = name; document.body.dataset.view = name;
   for (const b of document.querySelectorAll('[data-view-tab]')) b.setAttribute('aria-selected', String(b.dataset.viewTab === name));
   for (const p of document.querySelectorAll('[data-view-panel]')) p.hidden = p.dataset.viewPanel !== name;
-  suggest.hide(); look();
+  if (unpainted && name !== 'play') paintRest(); suggest.hide(); look();
   if (name === 'codex') { codex.open(); if (sub) codex.go(sub); } else codex.close();
   if (name === 'screen') screen.open(); else screen.close();
   for (const [k, p] of Object.entries(PAGES)) if (k === name) p.open(sub); else p.close();
@@ -212,7 +213,7 @@ for (const b of document.querySelectorAll('[data-view-tab]')) b.addEventListener
 const nameBox = $('#name');
 nameBox.addEventListener('input', () => { project.name = nameBox.value; changed(); });
 function open(p, message) {
-  const before = structuredClone(project); anew = true;
+  const before = structuredClone(project); anew = true; compat = null; ruler.paint(null);
   Object.assign(project, blank(), p); if (!timeline.has(project.version)) project.version = v.id;
   nameBox.value = project.name; v = timeline.get(project.version);
   graph.v = v; graph.load(project.graph || { version: 2, nodes: [], links: [] }); editor.v = v; editor.game = game; editor.set(project.script); setVersion(project.version); show(view === 'graph' || view === 'play' ? view : 'script');
