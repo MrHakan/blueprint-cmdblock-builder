@@ -76,3 +76,8 @@ test('the scale judges a long build like a short one', async () => {
   const out = await weigh({ script: '# Setup\nexecute as @a run say hi\n' }, { game, tables }), all = game.timeline.all();
   assert.equal(out.length, all.length); out.forEach((o, i) => assert.equal(o.problems === 0, !!all[i].since('1.13'), all[i].id)); assert.equal(await weigh({ script: 'say hi' }, { game, tables }, () => false), null);
 });
+
+test('both players of the preview have a skin of their own', async () => {
+  const fs = await import('node:fs'), skin = (n) => fs.readFileSync(new URL(`../assets/3d/skin/entity/player/wide/${n}.png`, import.meta.url));
+  assert.deepEqual(new World({}).players.map((p) => p.name), ['Steve', 'Alex']); assert.notDeepEqual(skin('steve'), skin('alex'));
+});

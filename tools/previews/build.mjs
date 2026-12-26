@@ -104,7 +104,7 @@ for (const id of Object.keys(special)) { const all = Object.entries(special[id])
 for (const list of Object.values(items)) for (const p of list) if (p.special !== undefined) p.special = dump.items[p.special];
 
 // ---------------------------------------------------------------- shapes drawn by code: entities and special blocks
-const skins = new Set();
+const skins = new Set(['entity/player/wide/alex']);   // the second player of the game preview
 const shape = (s) => ({ m: s.m.filter((m) => m.v.length).map((m) => { const t = m.t ? m.t.replace(/^textures\/|\.png$/g, '') : ''; if (t) skins.add(t); const o = { t, v: m.v }; if (m.c !== undefined) o.c = m.c; if (m.b) o.b = 1; if (m.g) o.g = 1; return o; }), ...(s.blocks ? { blocks: s.blocks } : {}) });
 const entities = Object.fromEntries(Object.entries(dump.entities).filter(([k]) => !k.includes('@')).map(([k, s]) => [k, shape(s)])), shapes = dump.shapes.map(shape);
 // how they hold themselves: only the corners move, so only the corners are kept, in 1/500 of a block

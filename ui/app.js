@@ -202,6 +202,7 @@ function show(name, sub) {
     } else graph.ask('');
     requestAnimationFrame(() => { graph.wires(); graph.fit(); });
   }
+  if (name === 'play' && matchMedia('(max-width: 860px)').matches) $('#drawing').scrollIntoView();   // under the version ruler, which stays on top
   problems();
 }
 /** Until someone changes a card, the graph is only a picture of the script, and the script stays as it is. */

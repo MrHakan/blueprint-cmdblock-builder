@@ -50,7 +50,7 @@ export class Play {
   async open() {
     this.on = true; clearTimeout(this.resting); this.root.hidden = false;
     if (!this.viewer) { this.viewer = new Viewer(this.gl, { fixed: {}, spin: false }); if (!this.viewer.ok) { clear(this.note, h('p', {}, 'The game preview needs WebGL 2, which this browser does not offer.')); this.note.hidden = false; return; } }
-    if (!this.viewer.ok) return; if (!this.show) { const show = (this.coming ??= new Show(this.viewer, { canvas: this.glass, states: (id) => this.game.states.get(id, this.game.timeline.latest.index) })); clear(this.note, h('p', {}, 'Loading the models…')); this.note.hidden = false; try { await (this.loading ??= show.load()); } catch (e) { this.loading = null; clear(this.note, h('p', {}, `The models could not be loaded. ${e.message}`)); return; } if (!this.show) { this.show = show; show.step = (dt) => this.step(dt); } }
+    if (!this.viewer.ok) return; if (!this.show) { const show = (this.coming ??= new Show(this.viewer, { canvas: this.glass, states: (id) => this.game.states.get(id, this.game.timeline.latest.index) })); clear(this.note, h('p', {}, 'Loading the models…')); this.note.hidden = false; try { await (this.loading ??= show.load()); } catch (e) { this.loading = null; clear(this.note, h('p', {}, `The models could not be loaded. ${e.message}`)); return; } if (!this.show) { this.show = show; show.step = (dt) => this.step(dt); show.roof = (half) => this.roof(half); } }
     if (!this.on) return; this.show.start(); this.refresh(); this.bar(); this.viewer.draw();
   }
   close() {
@@ -111,6 +111,12 @@ export class Play {
   }
 
   // ---- around it
+  /** How far the buttons reach down over the middle of the picture, in its own pixels. @param half half the width that must stay clear */
+  roof(half) {
+    const f = this.field.getBoundingClientRect(), k = this.glass.width / (f.width || 1), mid = f.x + f.width / 2; let low = 0;
+    for (const b of this.root.querySelectorAll('.pbar > :not([hidden])')) { const r = b.getBoundingClientRect(); if (r.width && r.right > mid - half / k && r.left < mid + half / k) low = Math.max(low, r.bottom - f.y); }
+    return low * k;
+  }
   tell(text) { clearTimeout(this.told); clear(this.note, h('p', {}, text)); this.note.hidden = false; this.told = setTimeout(() => this.bar(), 2200); }
   bar() {
     const w = this.world, z = this.frozen; this.go.textContent = this.paused ? '▶' : '❚❚'; this.go.title = this.paused ? 'Go on (P)' : 'Pause (P)'; this.go.setAttribute('aria-label', this.paused ? 'Go on' : 'Pause');
