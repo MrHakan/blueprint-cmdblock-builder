@@ -22,6 +22,17 @@ const part = (g, now) => (g.over > 0 ? Math.max(0, Math.min(1, (now - g.at) / g.
 export const shapeAt = (e, now) => between(e.morph.from, e.morph.to, part(e.morph, now));
 export function placeAt(e, now) { const g = e.glide, k = part(g, now); if (k >= 1) return { pos: g.to, rot: g.rot }; const turn = (a, b) => a + ((((b - a) % 360) + 540) % 360 - 180) * k; return { pos: mix(g.from, g.to, k), rot: [turn(g.was[0], g.rot[0]), lerp(g.was[1], g.rot[1], k)] }; }
 
+const SIDE = { south: [0, 0, 0, 16, 16, 3], north: [0, 0, 13, 16, 16, 16], east: [0, 0, 0, 3, 16, 16], west: [13, 0, 0, 16, 16, 16] }, TURN = ['north', 'east', 'south', 'west'];
+/** The part of a block that can be pointed at, in sixteenths: [from x, y, z, to x, y, z]. Null for a whole block. */
+export function outline(id, st = {}) {
+  if (/(^|_)button$/.test(id)) return [4, 0, 3.2, 12, 3.2, 12.8]; if (id === 'lever') return [4, 0, 3.2, 12, 9.6, 12.8];
+  if (/trapdoor$/.test(id)) return st.open === 'true' ? SIDE[st.facing] || SIDE.north : st.half === 'top' ? [0, 13, 0, 16, 16, 16] : [0, 0, 0, 16, 3, 16];
+  if (/_door$/.test(id)) return SIDE[st.open === 'true' ? TURN[(TURN.indexOf(st.facing || 'north') + (st.hinge === 'right' ? 3 : 1)) % 4] : st.facing || 'north'];
+  if (/_slab$/.test(id)) return st.type === 'double' ? null : st.type === 'top' ? [0, 8, 0, 16, 16, 16] : [0, 0, 0, 16, 8, 16];
+  if (/carpet$/.test(id)) return [0, 0, 0, 16, 1, 16]; if (/_pressure_plate$/.test(id)) return [1, 0, 1, 15, 1, 15]; if (id === 'snow') return [0, 0, 0, 16, 2 * (Number(st.layers) || 1), 16];
+  return null;
+}
+
 export class World {
   /** @param o.players names of who is there  @param o.seed the same seed plays the same game */
   constructor({ players = ['Steve', 'Alex'], seed = 1, spawn = [0.5, 0, 4.5], ground = 'grass_block' } = {}) {
@@ -163,7 +174,7 @@ export class World {
     // walks from block to block along the view
     const at = from.map(Math.floor), way = dir.map((x) => (x < 0 ? -1 : 1)), wide = dir.map((x) => (x ? Math.abs(1 / x) : Infinity)), next = dir.map((x, i) => (x ? (x > 0 ? at[i] + 1 - from[i] : from[i] - at[i]) * wide[i] : Infinity)); let d = 0;
     while (d <= reach && (!best || d < best.d)) {
-      const [id] = this.blockAt(at), b = this.blocks.get(at.join()); if (id !== 'air' && !/^(water|lava|light)$/.test(id)) { const small = /_button$|^button$|^lever$/.test(id), hit = small ? box([at[0] + 0.25, at[1], at[2] + 0.2], [at[0] + 0.75, at[1] + (id === 'lever' ? 0.6 : 0.2), at[2] + 0.8]) : d; if (hit !== null && hit <= reach && (!best || hit < best.d)) best = { d: hit, block: b || null, at: [...at], id }; if (hit !== null) break; }
+      const [id, st] = this.blockAt(at), b = this.blocks.get(at.join()); if (id !== 'air' && !/^(water|lava|light)$/.test(id)) { const s = outline(id, st), hit = s ? box(at.map((n, i) => n + s[i] / 16), at.map((n, i) => n + s[i + 3] / 16)) : d; if (hit !== null && hit <= reach && (!best || hit < best.d)) best = { d: hit, block: b || null, at: [...at], id }; if (hit !== null) break; }
       const i = next[0] < next[1] ? (next[0] < next[2] ? 0 : 2) : next[1] < next[2] ? 1 : 2; d = next[i]; at[i] += way[i]; next[i] += wide[i];
     }
     return best;
