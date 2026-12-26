@@ -1,12 +1,13 @@
 // Turns the generated files of KenzoNight's buckshotmc into the "Buckshot Roulette" example: one card per event.
-//   node tools/buckshot.mjs <folder of buckshotmc>      writes data/examples/buckshot-roulette.json
-// The game's own commands are kept word for word. Only what belongs to its installer changes: the 154 pages that
+//   node tools/buckshot.mjs <buckshotmc>/verification/slot-fix      writes data/examples/buckshot-roulette.json
+// That folder is the newest whole build. generated/ is older: there START and the buttons beside it cover the ones below.
+// The game's own commands are kept word for word, and two are added (see adrenaline below). Only what belongs to its installer changes: the 154 pages that
 // place the blocks are dropped (the site places them), and an event is called by name instead of by coordinates.
 import fs from 'node:fs';
 import path from 'node:path';
 
-const root = process.argv[2]; if (!root) throw new Error('usage: node tools/buckshot.mjs <buckshotmc>');
-const read = (name) => JSON.parse(fs.readFileSync(path.join(root, 'generated', name), 'utf8'));
+const root = process.argv[2]; if (!root) throw new Error('usage: node tools/buckshot.mjs <buckshotmc>/verification/slot-fix');
+const read = (name) => JSON.parse(fs.readFileSync(path.join(root, name), 'utf8'));
 const mods = read('modules.json'), install = read('installation.json').commands.map((c) => c.replace(/^execute if score #install br26 matches 1 run /, ''));
 const ORIGIN = 'execute at @e[type=marker,tag=br26.origin,limit=1] run ';
 
@@ -30,6 +31,8 @@ for (let i = 1; i <= 11; i++) NOTES[`spawn${i}`] = `Puts ${ITEMS[i]} on the tabl
 const keep = install.filter((c) => !/#install|#page|#blocked|#origins|#oy\b|br26\.system"/.test(c) && !/setblock .*command_block/.test(c) && !/\{auto:[01]b\}$/.test(c) && !/^kill @e\[tag=br26,/.test(c) && !/^scoreboard objectives /.test(c) && !/forceload/.test(c) && !/INSTALLED/.test(c) && !/system ready/.test(c));
 const pick = (re) => { const out = keep.filter((c) => re.test(c)); for (const c of out) keep.splice(keep.indexOf(c), 1); return out.map((c) => c.replace(' run execute ', ' ')); };
 const animations = pick(/^data modify storage br26:(animations|items) /), scene = pick(/run (summon|execute positioned)/), objectives = install.filter((c) => /^scoreboard objectives /.test(c)), forced = install.filter((c) => /forceload add/.test(c));
+// what is said to things on the table has to wait until they are there
+const later = pick(/@e\[[^\]]*tag=br26\.(?!origin)/);
 const arena = [
   ...objectives, 'kill @e[tag=br26]',
   'execute align xyz positioned ~5.5 ~ ~-7.5 run summon marker ~ ~ ~ {Tags:["br26","br26.origin"]}',
@@ -50,11 +53,13 @@ for (let i = 1; i <= 11; i++) place[`spawn${i}`] = [(i - 1) % 6 + 1, i > 6 ? 6 :
 const nodes = [], add = (title, when, note, commands) => { const [cx, cy] = place[title]; nodes.push({ id: nodes.length + 1, type: 'event', x: cx * W, y: cy * H, data: { title, when, note, commands: commands.join('\n'), home: '26.2' } }); };
 add('arena', 'once', 'buckshotmc by KenzoNight. Scores, the floor and the middle of the table. Runs once, when the blocks are placed', arena);
 add('animations', 'called', 'Every frame of the shots and items, kept in storage', [...animations, 'data merge block {scene} {auto:1b}']);
-add('scene', 'called', 'The table, the shotgun, the room and the buttons. Table and shotgun by xXgidroXx, https://block-display.com/bd/31623, BDL BY-NC', [...scene, last]);
+add('scene', 'called', 'The table, the shotgun, the room and the buttons. Table and shotgun by xXgidroXx, https://block-display.com/bd/31623, BDL BY-NC', [...scene, ...later, last]);
 for (const [name, m] of Object.entries(mods)) {
   let list = m.commands.map(byName);
   // the site puts "switch yourself off" in front of an event that never does so itself; these already do
   if (name === 'heartbeat') list = list.filter((c) => !/\{auto:0b\}$/.test(c));
+  // Added: the choices after adrenaline stand 3.1 to 3.5 blocks from the seats, and a hand reaches 3. They come to whoever's turn it is.
+  if (name === 'itemend') { const i = list.findLastIndex((c) => /summon .*"br26\.steal"/.test(c)); if (i < 0) throw new Error('no choices after adrenaline'); list.splice(i + 1, 0, ...[[1, '~-0.5'], [2, '~0.95']].map(([p, z]) => `execute if score #useditem br26 matches 9 if score #turn br26 matches ${p} as @e[tag=br26.steal] at @s run tp @s ~ ~ ${z}`)); }
   add(name, name === 'heartbeat' ? 'tick' : 'called', NOTES[name], list);
 }
 const file = new URL('../data/examples/buckshot-roulette.json', import.meta.url);

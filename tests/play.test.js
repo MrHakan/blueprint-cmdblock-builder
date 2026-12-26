@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { game, V } from './helpers.js';
 import { EXAMPLES } from '../ui/examples.js';
 import { World, stage, enter } from '../core/sim/index.js';
+import { outline } from '../core/sim/world.js';
 import { parseScript, checkScript, namesIn, breaks } from '../core/script.js';
 import { compile, readGraph, graphFromScript, calls } from '../core/graph.js';
 import { loadConversion } from '../core/convert.js';
@@ -80,4 +81,25 @@ test('the scale judges a long build like a short one', async () => {
 test('both players of the preview have a skin of their own', async () => {
   const fs = await import('node:fs'), skin = (n) => fs.readFileSync(new URL(`../assets/3d/skin/entity/player/wide/${n}.png`, import.meta.url));
   assert.deepEqual(new World({}).players.map((p) => p.name), ['Steve', 'Alex']); assert.notDeepEqual(skin('steve'), skin('alex'));
+});
+
+test('Buckshot Roulette: a whole match by looking at the words and clicking', () => {
+  const w = run(put(new World({ seed: 7 }), compile(buckshot, V('26.4.1'), game, tables).script, '26.4.1'), 40), n = (k) => w.score(`#${k}`, 'br26'), tried = new Set(); let shots = 0, things = 0, choices = 0;
+  // a click where the view of the player meets the middle of a sign or a thing, as the page does it
+  const click = (who, e, up, name) => { const me = w.players[who], from = [me.pos[0], me.pos[1] + me.eye, me.pos[2]], to = e.pos.map((x, i) => x + (i === 1 ? up : 0) - from[i]), l = Math.hypot(...to), hit = w.aim(from, to.map((x) => x / l), { reach: 4.5, near: 3, not: me }); assert.ok(hit?.entity?.tags.has(name), `${name}: meets ${hit?.id || [...(hit?.entity?.tags || [])]}`); w.click(me, hit); };
+  const word = (who, k) => { click(who, [...w.tagged(`br26.label.${who + 1}_${k}`)][0], 0.03, `br26.c.${who + 1}_${k}`); run(w, 8); };
+  for (const who of [0, 1]) { w.click(w.players[who], { entity: [...w.tagged(`br26.c.${who + 1}_0`)][0] }); run(w, 8); }
+  word(0, 1); word(1, 1); word(0, 2);
+  for (let i = 0; i < 20000 && n('state') !== 25; i++) {
+    w.step(); if (n('busy')) continue; const who = n('turn') - 1;
+    if (n('state') === 12) { const e = [...w.tagged('br26.steal')].filter((e) => e.type === 'interaction')[choices++ % 8]; click(who, e, e.height / 2, [...e.tags].find((t) => /steal\d$/.test(t))); run(w, 30); continue; }   // adrenaline: a second choice
+    if (n('state') !== 10) continue;
+    const e = [...w.tagged('br26.slotitem')].find((e) => e.width > 0 && e.pos[2] > -17 === !!who && !tried.has(`${shots} ${e.uuid}`));
+    if (e) { tried.add(`${shots} ${e.uuid}`); click(who, e, e.height / 2, [...e.tags].find((t) => /slot\d+$/.test(t))); run(w, 12); if (n('busy') || n('state') !== 10) things++; } else { word(who, 5); shots++; run(w, 20); }
+  }
+  assert.equal(n('state'), 25, 'the match ends'); assert.equal(Math.max(n('wins1'), n('wins2')), 2); assert.ok(things > 10 && choices > 0, `${things} things, ${choices} choices`); assert.equal(w.unknown.size, 0);
+});
+test('a thin block is only met where it is', () => {
+  assert.deepEqual(outline('iron_trapdoor', { half: 'bottom', open: 'false' }), [0, 0, 0, 16, 3, 16]); assert.deepEqual(outline('oak_trapdoor', { open: 'true', facing: 'east' }), [0, 0, 0, 3, 16, 16]); assert.deepEqual(outline('oak_door', { facing: 'south' }), [0, 0, 0, 16, 16, 3]);
+  assert.equal(outline('stone'), null); assert.equal(outline('oak_slab', { type: 'double' }), null);
 });
