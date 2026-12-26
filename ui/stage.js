@@ -74,12 +74,12 @@ export class Film {
   full(text) { let r = this.whole.get(text); if (!r) { const [id, st] = readState(text), usual = Object.fromEntries(Object.entries(this.states(id) || {}).map(([k, x]) => [k, x[0]])); this.whole.set(text, (r = [id, { ...usual, ...st }])); r.text = `${id}[${Object.entries(r[1]).map((e) => e.join('=')).join(',')}]`; } return r; }
 
   // ---- shapes, made once each
-  key(th) { return th.is === 'mob' ? `mob ${th.id}${th.baby ? '#baby' : ''}` : `${th.is} ${th.id}`; }
+  key(th) { return th.is === 'mob' ? `mob ${th.id}${th.baby ? '#baby' : ''}${th.skin ? `@${th.skin}` : ''}` : `${th.is} ${th.id}`; }
   async get(key) {
     if (this.made.has(key)) return this.made.get(key).wait; const o = {}; this.made.set(key, o); const [kind, id] = [key.slice(0, key.indexOf(' ')), key.slice(key.indexOf(' ') + 1)], gl = this.viewer.gl;
     return (o.wait = (async () => {
       if (kind === 'puff') return loadTrack(id); if (kind === 'pose') return poseOf(id, this.entities).catch(() => null);
-      let mesh; if (kind === 'block') { mesh = await blockMesh(...this.full(id)); } else if (kind === 'item') mesh = await itemMesh(id); else mesh = await entityMesh(id.replace('#baby', ''), { baby: id.endsWith('#baby') });
+      let mesh; if (kind === 'block') { mesh = await blockMesh(...this.full(id)); } else if (kind === 'item') mesh = await itemMesh(id); else { const [mob, skin] = id.split('@'); mesh = await entityMesh(mob.replace('#baby', ''), { baby: mob.endsWith('#baby') }); if (skin) for (const p of mesh.parts.values()) if (p.tex === 'entity/player/wide/steve') p.tex = `entity/player/wide/${skin}`; }
       if (!mesh || this.gone || this.made.get(key) !== o) return; for (const t of mesh.moving) this.moves(t); o.parts = this.viewer.upload(mesh, this.S, kind === 'mob' ? gl.DYNAMIC_DRAW : undefined); if (kind === 'mob') o.rest = o.parts.map((p) => p.v.slice());
     })().catch((e) => { console.error(key, e); }));
   }
